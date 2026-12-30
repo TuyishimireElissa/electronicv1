@@ -45,6 +45,17 @@ describe('analytical simulation references', () => {
     expect(atTwoTau).toBeCloseTo(5 * (1 - Math.exp(-2)), 2);
   });
 
+  it('matches RC discharge after a short pulse', () => {
+    const source = PROJECT_MAP['rc-discharging'].circuit;
+    const result = simulateCircuit(source, { analysis: 'tran', duration: 0.003, step: 0.00001, maxPoints: 300 });
+    const peak = transientVoltage(result, 'C1', '1', 0.0015);
+    const decayed = transientVoltage(result, 'C1', '1', 0.002);
+    const expectedPeak = 5 * (1 - Math.exp(-1.5));
+    expect(peak).toBeCloseTo(expectedPeak, 1);
+    expect(decayed).toBeCloseTo(expectedPeak * Math.exp(-0.5), 1);
+    expect(decayed).toBeLessThan(peak);
+  });
+
   it('matches the RL step response at one time constant', () => {
     const source = circuit([
       component('V1', 'pulse-source', { amplitude: 5, offset: 0, frequency: 100, duty: 90 }),
@@ -93,6 +104,32 @@ describe('analytical simulation references', () => {
     const output = acVoltage(result, source, { componentId: 'U1', pin: 'OUT' });
     expect(output.magnitude).toBeCloseTo(1, 2);
     expect(Math.abs(output.phase)).toBeCloseTo(180, 1);
+  });
+
+  it('matches the RC high-pass cutoff magnitude and positive phase', () => {
+    const source = PROJECT_MAP['high-pass-filter'].circuit;
+    const cutoff = 1 / (2 * Math.PI * 1000 * 1e-6);
+    const result = simulateCircuit(source, { analysis: 'ac', frequencies: [cutoff] });
+    const output = acVoltage(result, source, { componentId: 'R1', pin: '1' });
+    expect(output.magnitude).toBeCloseTo(Math.SQRT1_2, 3);
+    expect(output.phase).toBeCloseTo(45, 2);
+  });
+
+  it('matches the non-inverting op-amp noise gain and phase', () => {
+    const source = PROJECT_MAP['opamp-noninverting'].circuit;
+    const result = simulateCircuit(source, { analysis: 'ac', frequencies: [1000] });
+    const output = acVoltage(result, source, { componentId: 'U1', pin: 'OUT' });
+    expect(output.magnitude).toBeCloseTo(1, 2);
+    expect(output.phase).toBeCloseTo(0, 2);
+  });
+
+  it('matches the loaded AND-gate truth table', () => {
+    const source = PROJECT_MAP['logic-and'].circuit;
+    for (const [first, second, expected] of [[false, false, 0], [false, true, 0], [true, false, 0], [true, true, 5]] as const) {
+      const candidate = { ...source, components: source.components.map((item) => item.id === 'S1' || item.id === 'S2' ? { ...item, params: { ...item.params, closed: item.id === 'S1' ? first : second } } : item) };
+      const result = simulateCircuit(candidate, { analysis: 'dc' });
+      expect(getPinVoltage(result, candidate, { componentId: 'U1', pin: 'Y' })).toBeCloseTo(expected, 1);
+    }
   });
 
   it('turns the NPN switch off when its base drive is removed', () => {

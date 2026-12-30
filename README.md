@@ -28,7 +28,8 @@ npm run preview    # Serve the production build on 0.0.0.0
 
 - [x] DC operating-point solving with modified nodal analysis, diagnostics, component currents, and invalid-input rejection.
 - [x] Transient simulation with ground/node/source signal capture, digital edge history, consistent dynamic initial states, AC analysis, and AC-coupled measurements.
-- [x] Analytical RC/RL/transient/AC/op-amp/NPN reference tests plus focused semiconductor and op-amp model references.
+- [x] Analytical RC charge/discharge, RL transient, low-pass/high-pass AC, op-amp, loaded-logic, and NPN reference tests plus focused semiconductor and op-amp model references.
+- [x] Numerical R/L/C impedance, normalized phase, waveform RMS/frequency, and cursor-interpolation references; Bode cutoff interpolation uses bracketing log-frequency samples.
 - [x] Temperature-dependent diode/BJT behavior, BJT Early effect, MOSFET channel-length modulation, and op-amp offset, input bias, rail headroom, and saturated small-signal handling.
 - [x] Component tolerance ranges, divider-corner estimates, and explicitly educational meter uncertainty (expanded uncertainty, k=2).
 - [x] Schematic editor with component placement, terminal wiring, selection, value editing, undo/redo, and a breadboard preview.
@@ -36,15 +37,15 @@ npm run preview    # Serve the production build on 0.0.0.0
 - [x] Frequency-counter gate acquisition using a fresh transient run and interpolated rising crossings.
 - [x] Keyboard-operable instrument tabs with roving focus and ARIA tab relationships.
 - [x] Local project library containing 27 reusable projects plus the opening bench.
-- [x] Academy containing 32 lessons with demonstrations, experiments, measurement tasks, quizzes, assessments, and a timed challenge.
+- [x] Academy containing 33 lessons with demonstrations, experiments, measurement tasks, quizzes, assessments, and a timed challenge.
 - [x] Fifteen repair missions with hidden faults, diagnostic test points, joint reflow, component removal/replacement, independent verification, multi-fault boards, randomized fault variants, and a scored diagnosis rubric.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, and mission progress.
 - [x] Responsive graphite/contrast themes, reduced-motion support, visible focus states, and local contextual tutoring.
 
 ### Next milestone: deeper validation and deployment hardening
 
-- [ ] Extend analytical references to switching, loaded digital, and more catalog transient/AC circuits.
-- [ ] Expand browser coverage for instrument export workflows and additional repair/diagnosis interactions.
+- [ ] Extend analytical references to more switching/loaded-digital circuits and additional catalog transient/AC projects.
+- [ ] Expand browser coverage for instrument CSV/SVG export workflows and more repair scenarios.
 - [ ] Review dependency advisories and perform a broader visual/accessibility audit before public deployment.
 - [ ] Add vendor data and regression references before treating semiconductor results as design-grade.
 
@@ -65,7 +66,7 @@ npm run preview    # Serve the production build on 0.0.0.0
 
 ## Persistence and data
 
-The current circuit is written immediately to `localStorage` so a quick reload does not restore an older circuit. Saved projects use IndexedDB, with a local-storage fallback where available. Preferences, profile, and learning progress use namespaced local-storage keys.
+The current circuit is written immediately to `localStorage` so a quick reload does not restore an older circuit. The active mission, including randomized fault metadata, is retained in session storage so Studio navigation and reloads do not change which faults are being verified; loading another project explicitly ends the repair session. Saved projects use IndexedDB, with a local-storage fallback where available. Preferences, profile, and learning progress use namespaced local-storage keys.
 
 Project import/export and instrument CSV/SVG downloads are browser-local features. Clearing site data or using a different browser/profile does not carry this workbench’s saved data across devices.
 
@@ -85,10 +86,10 @@ src/
 
 Last verified on **2026-12-30**:
 
-- `npm test -- --reporter=dot`: **11 test files, 97 tests passed**.
+- `npm test -- --reporter=dot`: **13 test files, 107 tests passed**.
 - `npm run typecheck`: **passed**.
 - Production `npm run build`: **passed**.
-- Sandbox Playwright smoke workflow: **16 checks passed, no browser console errors or uncaught exceptions**, including Bode sweep and randomized repair/diagnosis controls. The ignored `.arena/browser-smoke.mjs` workflow uses the sandbox’s temporary Playwright/Chromium installation and is not an application runtime dependency.
+- Sandbox Playwright smoke workflow: **18 checks passed, no browser console errors or uncaught exceptions**, including Bode sweep, randomized repair/diagnosis controls, and Studio/reload persistence. The ignored `.arena/browser-smoke.mjs` workflow uses the sandbox’s temporary Playwright/Chromium installation and is not an application runtime dependency.
 
 ## Resume from this checkout
 
@@ -117,7 +118,8 @@ This is an educational simulator, not a certification-grade SPICE engine. Semico
 
 - Nonlinear devices use simplified junction, forward-active, square-law, and piecewise models; vendor parasitics, charge storage, reverse junction behavior, and exact manufacturer parameters are not represented.
 - Op-amps include offset, input bias, rail headroom, and saturation, but not bandwidth, slew rate, output-current limits, or large-signal distortion.
-- AC analysis linearizes the solved DC operating point. Bode magnitude/phase results do not predict large-signal distortion, thermal drift, or switching behavior.
+- AC analysis linearizes the solved DC operating point. Bode magnitude/phase results do not predict large-signal distortion, thermal drift, or switching behavior. Cutoff interpolation is used only when adjacent samples bracket −3 dB; otherwise the readout is explicitly a nearest-point hint.
+- LCR measurements use a copied circuit with independent source branches removed and a 1 V AC test source. Equivalent L/C values are single-frequency educational estimates, not a full impedance-analyzer or parasitic model.
 - The thermal camera is a steady-state educational power estimate (25 °C ambient + 18 °C/W × calculated power), not a physical thermal transient or infrared measurement.
 - Tolerance corners and meter uncertainty are transparent educational estimates, not manufacturer specifications or a complete metrological uncertainty budget.
 - The local tutor and diagnosis rubric are deterministic training aids, not remote AI or an authoritative fault diagnosis.

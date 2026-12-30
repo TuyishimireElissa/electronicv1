@@ -14,14 +14,14 @@ import { Icon } from '../components/Icon';
 import { Badge, Button } from '../components/ui';
 
 export function RepairWorkshop() {
-  const { missionId, startMission, exitMission, circuit, progress, completeMission, addXp, navigate, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
+  const { missionId, activeMission: savedMission, startMission, exitMission, circuit, progress, completeMission, addXp, navigate, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
   const [selectedId, setSelectedId] = useState(missionId ?? MISSIONS[0].id);
   const [solderingOpen, setSolderingOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [verification, setVerification] = useState<RepairVerification | null>(null);
   const [diagnosis, setDiagnosis] = useState<DiagnosisEvaluation | null>(null);
   const selected = MISSION_MAP[selectedId] ?? MISSIONS[0];
-  const [activeMission, setActiveMission] = useState<RepairMission>(selected);
+  const activeMission = savedMission?.id === selectedId ? savedMission : selected;
 
   useEffect(() => { if (!missionId) startMission(activeMission); }, []); // Open the first training board when entering the workshop.
   useEffect(() => { setVerification(null); setDiagnosis(null); setRevealed(false); }, [selectedId]);
@@ -37,13 +37,11 @@ export function RepairWorkshop() {
 
   const selectMission = (mission: RepairMission) => {
     setSelectedId(mission.id);
-    setActiveMission(mission);
     setDiagnosis(null);
     startMission(mission);
   };
   const randomize = () => {
     const next = randomizeMissionFault(activeMission);
-    setActiveMission(next);
     setVerification(null);
     setDiagnosis(null);
     setRevealed(false);

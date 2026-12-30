@@ -56,9 +56,24 @@ export function frequencyResponseFromAc(
 
 export function estimateCutoff(points: FrequencyResponsePoint[]): number {
   const target = -20 * Math.log10(Math.SQRT2);
+  const valid = points.filter((point) => Number.isFinite(point.frequency) && point.frequency > 0 && Number.isFinite(point.magnitudeDb))
+    .sort((a, b) => a.frequency - b.frequency);
+  const exact = valid.find((point) => Math.abs(point.magnitudeDb - target) < 1e-9);
+  if (exact) return exact.frequency;
+  // Interpolate in log frequency, matching the logarithmic sweep axis. This
+  // avoids quantizing the readout to the nearest requested sweep point.
+  for (let index = 1; index < valid.length; index += 1) {
+    const before = valid[index - 1];
+    const after = valid[index];
+    const low = Math.min(before.magnitudeDb, after.magnitudeDb);
+    const high = Math.max(before.magnitudeDb, after.magnitudeDb);
+    if (target < low || target > high || before.magnitudeDb === after.magnitudeDb) continue;
+    const fraction = (target - before.magnitudeDb) / (after.magnitudeDb - before.magnitudeDb);
+    return Math.exp(Math.log(before.frequency) + fraction * (Math.log(after.frequency) - Math.log(before.frequency)));
+  }
+  // A sweep that does not cross -3 dB still gets a useful nearest-point hint.
   let best: FrequencyResponsePoint | undefined;
-  for (const point of points) {
-    if (!Number.isFinite(point.magnitudeDb)) continue;
+  for (const point of valid) {
     if (!best || Math.abs(point.magnitudeDb - target) < Math.abs(best.magnitudeDb - target)) best = point;
   }
   return best?.frequency ?? Number.NaN;

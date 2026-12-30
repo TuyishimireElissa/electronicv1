@@ -13,6 +13,14 @@ describe('frequency response analysis', () => {
     expect(frequencies[3]).toBeCloseTo(10000, 8);
   });
 
+  it('interpolates a cutoff between logarithmic sweep samples', () => {
+    const cutoff = estimateCutoff([
+      { frequency: 100, magnitude: 1, magnitudeDb: 0, phase: 0 },
+      { frequency: 1000, magnitude: 0.5, magnitudeDb: 20 * Math.log10(0.5), phase: 0 },
+    ]);
+    expect(cutoff).toBeCloseTo(Math.sqrt(100 * 1000), 6);
+  });
+
   it('derives the RC cutoff and phase from actual complex AC results', () => {
     const circuit = PROJECT_MAP['low-pass-filter'].circuit;
     const cutoff = 1 / (2 * Math.PI * 1000 * 1e-6);

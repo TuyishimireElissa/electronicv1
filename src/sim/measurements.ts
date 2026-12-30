@@ -47,6 +47,12 @@ function disableSources(circuit: Circuit): void {
   }
 }
 
+function removeIndependentSources(circuit: Circuit): void {
+  const sourceIds = new Set(circuit.components.filter((component) => ['dc-source', 'ac-source', 'pulse-source', 'current-source', 'usb'].includes(component.type)).map((component) => component.id));
+  circuit.components = circuit.components.filter((component) => !sourceIds.has(component.id));
+  circuit.wires = circuit.wires.filter((wire) => !sourceIds.has(wire.from.componentId) && !sourceIds.has(wire.to.componentId));
+}
+
 function addTestConnection(circuit: Circuit, kind: 'resistor' | 'voltage' | 'current', a: Probe, b: Probe, value: number): string {
   const id = `__measure_${kind}`;
   const component = kind === 'resistor'
@@ -149,7 +155,9 @@ export interface LcrMeasurement extends MeasurementResult {
 
 export function measureImpedance(circuit: Circuit, a: Probe, b: Probe, frequency: number): LcrMeasurement {
   const copy = cloneCircuit(circuit);
-  disableSources(copy);
+  // A disabled ideal voltage source is a short. Remove source branches for
+  // this test so a source directly across the probes cannot short the DUT.
+  removeIndependentSources(copy);
   const id = `__measure_lcr`;
   const source = makeComponent('ac-source', id, 'LCR', 0, 0, { amplitude: 1, offset: 0, dc: 0, frequency, phase: 0, waveform: 'sine', enabled: true });
   copy.components.push(source);
@@ -166,13 +174,15 @@ export function measureImpedance(circuit: Circuit, a: Probe, b: Probe, frequency
     const magnitude = 1 / current.magnitude;
     // The MNA source branch current enters the source's + terminal, so the
     // load current is its negative. Include that 180° reversal in Z = V / I.
-    const phase = (-current.phase + 180) * Math.PI / 180;
+    const rawPhaseDegrees = -current.phase + 180;
+    const phaseDegrees = ((rawPhaseDegrees + 180) % 360 + 360) % 360 - 180;
+    const phase = phaseDegrees * Math.PI / 180;
     const resistance = magnitude * Math.cos(phase);
     const reactance = magnitude * Math.sin(phase);
     const omega = 2 * Math.PI * frequency;
     const inductance = reactance > 0 ? reactance / omega : 0;
     const capacitance = reactance < 0 ? 1 / (omega * Math.abs(reactance)) : 0;
-    return { value: magnitude, unit: 'Ω', label: `Impedance at ${frequency} Hz`, resistance, reactance, inductance, capacitance, phase: phase * 180 / Math.PI };
+    return { value: magnitude, unit: 'Ω', label: `Impedance at ${frequency} Hz`, resistance, reactance, inductance, capacitance, phase: phaseDegrees };
   } catch (error) {
     return { ...empty, warning: error instanceof Error ? error.message : 'Impedance measurement failed.' };
   }
