@@ -1,0 +1,54 @@
+name: Verify Electronics Master Lab
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    name: TypeScript, unit, browser, and production build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Unit and numerical tests
+        run: npm test -- --reporter=dot
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium and system libraries
+        run: npx playwright install --with-deps chromium
+      - name: Browser workflows
+        run: npm run test:browser
+
+  windows:
+    name: Windows local build and browser verification
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Unit and numerical tests
+        run: npm test -- --reporter=dot
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Browser workflows
+        run: npm run test:browser

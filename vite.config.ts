@@ -20,5 +20,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
     css: false,
+    // Playwright specs use a different runner and must not be collected by
+    // Vitest. CI runs them separately with a single browser worker.
+    exclude: ['tests/browser/**', '**/node_modules/**', '**/dist/**'],
   },
 });
