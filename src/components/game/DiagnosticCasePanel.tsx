@@ -32,7 +32,7 @@ function upsertEvidence(list: EvidenceRecord[], entry: EvidenceRecord): Evidence
 
 /** The diagnostic case track: four repair cases, each graded from the solver, paid once. */
 export function DiagnosticCasePanel() {
-  const { circuit, updateCircuit, missionId, startMission, setProbeA, setProbeB, probeA, probeB, profile, awardCareerRepair, addXp, completeMission, settings, notify } = useLab();
+  const { circuit, updateCircuit, missionId, startMission, restartMission, setProbeA, setProbeB, probeA, probeB, profile, awardCareerRepair, addXp, completeMission, settings, notify } = useLab();
   const [store, setStore] = useState<DiagnosticCaseStore>(() => loadDiagnosticCaseStore());
   const [index, setIndex] = useState(() => {
     const current = DIAGNOSTIC_CASES.findIndex((item) => item.mission.id === missionId);
@@ -51,6 +51,7 @@ export function DiagnosticCasePanel() {
   const [siteId, setSiteId] = useState<string | null>(null);
   const [observation, setObservation] = useState('Select a joint or body, pan the stage, then examine it.');
   const [scopeProbeKey, setScopeProbeKey] = useState('');
+  const [confirmReload, setConfirmReload] = useState(false);
 
   const item: DiagnosticCase = DIAGNOSTIC_CASES[index];
   const paid = profile.completedOrders ?? [];
@@ -74,12 +75,14 @@ export function DiagnosticCasePanel() {
     return { max: Math.max(...values), min: Math.min(...values), mean: values.reduce((sum, value) => sum + value, 0) / values.length };
   }, [trace]);
 
-  // Load the case board on the bench when a case is opened. Existing bench edits for the same case are kept.
+  // Opening a case resumes its own workspace: its repairs and evidence are kept, and the bench for other cases is saved, not replaced.
+  // Keyed on the selected case only: a change of the active workspace from outside is followed by the sync effect below.
   useEffect(() => {
     if (missionId !== item.mission.id) startMission(item.mission, { mode: 'career' });
     setVerification(null);
     setStage('intake');
-  }, [item.mission.id, missionId, startMission]);
+    setConfirmReload(false);
+  }, [item.mission.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { saveDiagnosticCaseStore(store); }, [store]);
   useEffect(() => { setFaultDraft(record.diagnosis?.faultIds ?? []); setMethodDraft(record.diagnosis?.method ?? 'both'); setReasonDraft(record.diagnosis?.reasoning ?? ''); }, [item.def.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,8 +94,7 @@ export function DiagnosticCasePanel() {
   const requirementGrade = (requirement: EvidenceRequirement, entry: EvidenceRecord | undefined) => gradeRequirement(item, requirement, entry);
   const statusOf = (requirement: EvidenceRequirement) => grade.requirements.find((entry) => entry.requirementId === requirement.id);
 
-  const selectCase = (next: number) => {
-    setIndex(next);
+  const resetLocalView = () => {
     setSolderingOpen(false);
     setPredictions({});
     setSiteId(null);
@@ -101,6 +103,15 @@ export function DiagnosticCasePanel() {
     setScopeProbeKey('');
     setView(DEFAULT_VIEW);
   };
+  const selectCase = (next: number) => {
+    setIndex(next);
+    resetLocalView();
+  };
+  // The active workspace can change from outside this panel (Workspaces list). Follow it so the bench never shows another case's board.
+  useEffect(() => {
+    const current = DIAGNOSTIC_CASES.findIndex((candidate) => candidate.mission.id === missionId);
+    if (current >= 0 && current !== index) { setIndex(current); resetLocalView(); }
+  }, [missionId]); // eslint-disable-line react-hooks/exhaustive-deps
   const logReading = (requirement: EvidenceRequirement) => {
     if (!isMeasured(requirement.spec)) return;
     const value = readMeasurement(requirement.spec, circuit);
@@ -161,10 +172,12 @@ export function DiagnosticCasePanel() {
   };
   const resetCase = () => {
     if (alreadyPaid) return;
+    setConfirmReload(false);
     updateRecord((current) => ({ ...current, evidence: [], diagnosis: null, verifiedAt: null }));
     setVerification(null);
-    startMission(item.mission, { mode: 'career' });
-    notify('Faulty board reloaded. Earlier evidence was cleared.', 'info');
+    // The edited board is archived in Workspaces, so only the evidence is cleared here.
+    const result = restartMission(item.mission, { mode: 'career' });
+    notify(result.archivedKey ? 'Faulty board reloaded and evidence cleared. Your edited board is kept in Workspaces.' : 'Faulty board reloaded. Earlier evidence was cleared.', 'info');
   };
   const onTestPoint = (componentId: string, pin: string, which: 'A' | 'B') => {
     if (which === 'A') setProbeA({ componentId, pin }); else setProbeB({ componentId, pin });
@@ -222,8 +235,17 @@ export function DiagnosticCasePanel() {
           <WorkshopScene device={item.def.device} displayName={item.def.device} circuit={circuit} stage={stage} onStageChange={setStage} tool={tool} onToolChange={setTool} onTestPoint={onTestPoint} probeA={probeA} probeB={probeB} onSoldering={() => setSolderingOpen(true)} />
           <div className="case-bench-actions">
             <Button variant="primary" icon="repair" onClick={() => setSolderingOpen(true)} disabled={alreadyPaid}>Open soldering station</Button>
-            <Button variant="subtle" icon="reset" onClick={resetCase} disabled={alreadyPaid}>Reload faulty board</Button>
+            {confirmReload
+              ? <div className="case-reset-confirm" role="group" aria-label="Confirm reload">
+                  <p><strong>Reload the faulty board?</strong> This clears this case's evidence and diagnosis. Your edited board is kept as a recovered copy in Workspaces.</p>
+                  <div className="case-bench-actions">
+                    <Button variant="danger" icon="reset" onClick={resetCase}>Reload and clear evidence</Button>
+                    <Button variant="ghost" onClick={() => setConfirmReload(false)}>Keep my repair</Button>
+                  </div>
+                </div>
+              : <Button variant="subtle" icon="reset" onClick={() => setConfirmReload(true)} disabled={alreadyPaid}>Reload faulty board</Button>}
           </div>
+          <p className="case-save-note"><Icon name="check" size={13} /> Saved automatically. Switching to another case keeps this board, its evidence, and any repair.</p>
           <p className="case-safety"><Icon name="info" size={14} /> {item.def.safetyNote}</p>
         </div>
 

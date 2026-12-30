@@ -65,8 +65,20 @@ Each case runs through four stages:
 
 1. **Evidence.** Log readings from the bench. The multimeter reads the solver state at the chosen A/B probes; the microscope inspects a joint or part with a light mode; the oscilloscope measures a peak or peak-to-peak value; the solver predicts the healthy value. A reading is logged only when the instrument returns a finite value from a complete solver run. Readings taken after a repair are rejected.
 2. **Diagnose.** Choose the faulty component or joint, state which evidence you used (visual, measurement, or both), and write a short hypothesis. The diagnosis is accepted only after every evidence requirement for the case has been accepted (each logged reading is checked against the solver), and the chosen parts and evidence method must match the declared fault. The score shows which part is missing when it is not yet accepted.
-3. **Repair.** Use the existing soldering station and mission tools on the live board. Reloading the faulty board clears evidence and diagnosis but keeps attempt counts.
+3. **Repair.** Use the existing soldering station and mission tools on the live board. **Reload faulty board** asks for confirmation first. Keeping the repair cancels with nothing changed. Confirming clears evidence and diagnosis, keeps attempt counts, and keeps the edited board as a recovered copy in **Your boards**.
 4. **Verify and paid.** Verification re-runs the solver and checks the case's declared output quantity against the healthy value within its tolerance. A passing verification pays the case reward once; repeat verification does not pay again. Payment is recorded in `eml:diagnostic-cases-v1` and restored with the full-lab backup.
 
-Limits: the cases are educational simulations. Readings come from the solver and the existing educational instrument models, not from calibrated hardware, and the oscilloscope has no probe loading, bandwidth, or noise. Optical magnification is simulated, not calibrated. The credits and XP are fictional game values. Opening a case loads its board in the same way as choosing a mission, so unsaved edits on another board are replaced. The Mission board and free bench remain separate and are not connected to the case track.
+Limits: the cases are educational simulations. Readings come from the solver and the existing educational instrument models, not from calibrated hardware, and the oscilloscope has no probe loading, bandwidth, or noise. Optical magnification is simulated, not calibrated. The credits and XP are fictional game values. Opening a case or a repair order no longer replaces another board: each keeps its own saved session (see below). The case track and the Mission board remain separate tracks, and their payments are recorded independently.
+
+## Saved workspaces (boards you can leave and resume)
+
+The workbench, each repair order, and each diagnostic case are separate **workspaces**. The **Your boards** panel, shown on Repair missions above both tracks, lists them.
+
+- **Every edit saves as you make it.** A workspace keeps its circuit, probes, and mode. A diagnostic case also keeps its evidence, diagnosis, and paid status, which are stored in `eml:diagnostic-cases-v1`.
+- **Switching resumes.** Choosing **Resume** returns a board exactly as you left it: unsaved edits, the repair you were making, and the evidence you had logged. Switching never reloads a board from its faulty state.
+- **Nothing is replaced silently.** A bench replaced by a blank circuit, a repair order restarted with a new fault, or a case board reloaded is kept as a **recovered copy** (up to 8, oldest removed first). Load a recovered copy back to the bench, or discard it after a confirmation. Live boards cannot be discarded from the list.
+- **Payment is once.** Reloading, switching, restoring a backup, and verifying again never pay the same case or order twice.
+- **Backups.** The full-lab backup includes the saved workspaces in `labProgress.workspace`. Older backups still restore; a bench is rebuilt from their saved circuit, and no repair is invented.
+
+Limits: saved workspaces are browser-local storage (`eml:workspace-sessions-v1`) and are not synchronized between browsers or devices. Reset clears them. This is a game workflow, not a version-control system, and it does not preserve the solver's internal state beyond the saved circuit and evidence.
 

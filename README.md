@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.3.0)
+## Portable Windows release (version 1.4.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.3.0-windows.zip
-release/Electronics-Master-Lab-1.3.0-windows/
+release/Electronics-Master-Lab-1.4.0-windows.zip
+release/Electronics-Master-Lab-1.4.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -47,7 +47,7 @@ release/Electronics-Master-Lab-1.3.0-windows/
 
 To start the lab, extract the **complete ZIP folder** to a writable location, then double-click `START-WINDOWS.cmd`. The default browser opens `index.html`. If the launcher does not open, open `index.html` directly from that folder. The PowerShell alternative is `.\START-WINDOWS.ps1` when PowerShell script execution is permitted. No local web server is required.
 
-The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.3.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
+The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.4.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
 
 ### Download a CI-built release
 
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.3.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.3.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.4.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.4.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.3.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.4.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,16 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.4.0
+
+- Made workspace switching safe. The workbench, each repair order, and each diagnostic case now keep their own saved session, including edits, evidence, repairs, and paid status. Opening a case or a repair order resumes that board. It no longer replaces unsaved edits on another board. Every edit saves as you make it. The **Your boards** list, shown above both tracks on Repair missions, lists each board with **Resume** and **Return to bench**, and lists recovered copies.
+- A replaced bench, a restarted repair order, and a reloaded case board are kept as **recovered copies** (up to 8) rather than discarded. Load a recovered copy back to the bench, or discard it after a confirmation. Live boards cannot be discarded from the list.
+- **Reload faulty board** on a case now asks first. Keeping the repair cancels with nothing changed. Confirming clears the case evidence and diagnosis and keeps the edited board as a recovered copy.
+- Payments remain once per case or order. A repeated verification, a reload, or a restore from backup does not pay again.
+- The full-lab backup carries the saved workspaces in `labProgress.workspace`. Schema version 1 is unchanged. Older backups still restore, and a bench is built from their saved circuit. Session data is stored under `eml:workspace-sessions-v1`, and Reset clears it.
+- Verification: unit tests cover sessions, switching, restart and bench archives, caps, persistence, backup/restore, and payment settlement. Browser specs cover unsaved edits, an interrupted case repair across a switch and reload, paying once, the reload confirmation, switching repair boards, bench replacement and discard, the backup round trip, and a phone layout.
+- Simulation limits are unchanged. Saved sessions are local browser storage, not cloud or multi-device sync. No physical Windows launch, remote CI, hardware validation, or physical repair qualification is claimed.
 
 ## Release notes — 1.3.0
 
@@ -224,9 +234,15 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.4.0** (saved workspaces):
 
-- `npm test -- --reporter=dot`: **41 test files, 361 tests passed**.
+- `npx vitest run` (unit suite, 44 files): **44 test files, 427 tests passed**.
+- `npm run typecheck`: **passed**.
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npx playwright test --workers=1`: **66 of 66 serial Playwright tests passed**, including the new `tests/browser/workspace-sessions.spec.ts` (unsaved edits surviving a switch and a reload, interrupted case repair, paying once, the reload confirmation, switching repair boards, bench replacement and discard, the backup round trip, and a phone layout), and the offline `file://` spec.
+- `npm run release:windows`: **passed**. The offline HTML is **1,159,993 bytes** (SHA-256 `df19fc13e709080adb7d561db8688eac0dddd8e8ab7ceef42cca1ec3a112ce36`). The ZIP is **321,369 bytes** (SHA-256 `1078c1e2a68ac7c36e1fe98423ddfe167581db857f98248113db3ef8c2870329`) and passed `unzip -t` with 5 files.
+- Desktop and 390px layouts of the saved-workspace panel and the case track were inspected in screenshots. This is simulated browser verification only; it is not physical Windows execution, remote CI, or hardware validation.
+
+Earlier 1.3.0 totals (`npm test`: 43 files, 403 tests; Playwright 60/60) are kept in the 1.3.0 release notes.
 - `npm run typecheck`: **passed**.
 - `npm run build`: **passed** (122 modules transformed; Vite production bundle).
 - `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1 --reporter=line`: **56 serial Playwright tests passed**, including the oscilloscope bench and troubleshooting exercises, the mouse teardown workflow, both thermal missions, and the offline `file://` startup/save/restore spec. No browser console errors or uncaught exceptions were reported by the final specs.

@@ -73,7 +73,7 @@ npm test -- --reporter=dot
 npm run build
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1
 npm run release:windows
-unzip -t release/Electronics-Master-Lab-1.3.0-windows.zip
+unzip -t release/Electronics-Master-Lab-1.4.0-windows.zip
 ```
 
 The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. `release:windows` also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported. The tracked offline-release spec builds the package and opens it from `file://` with browser networking disabled.

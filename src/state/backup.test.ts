@@ -10,6 +10,8 @@ import { loadMicroscopeStore, saveMicroscopeStore, emptyMicroscopeStore } from '
 import { loadScopeExerciseStore, emptyScopeExerciseStore } from '../lab/scopeStorage';
 import { loadCableTesterStore, emptyCableTesterStore } from '../lab/cableTesterStorage';
 import { loadDiagnosticCaseStore, emptyDiagnosticCaseStore, DIAGNOSTIC_CASE_STORAGE_KEY } from '../game/diagnosticCaseStorage';
+import { activeSession, emptyWorkspaceStore, loadWorkspaceStore, openMissionSession, syncActive, type WorkspaceStore } from '../game/workspaceSessions';
+import { MISSION_MAP } from '../data/missions';
 import { createMicroscopeSession } from '../lab/microscope';
 
 const circuit = (): Circuit => {
@@ -29,6 +31,19 @@ const progress: LabProgress = { lessons: { 'lesson-1': { completed: true, quizCo
 
 function state(): FullLabBackupState {
   return { projects: [project()], current: circuit(), currentProjectId: 'backup-project', profile, settings, progress };
+}
+
+const MOUSE_MISSION = MISSION_MAP['mouse-indicator']!;
+
+/** The mouse board with its first part moved: an unfinished repair that differs from the faulty baseline. */
+function workspaceCircuit(): Circuit {
+  const [first, ...rest] = MOUSE_MISSION.circuit.components;
+  return { ...MOUSE_MISSION.circuit, components: [{ ...first!, x: first!.x + 40 }, ...rest] };
+}
+
+function workspaceWithEditedRepair(): WorkspaceStore {
+  const opened = openMissionSession(emptyWorkspaceStore(state().current, null), MOUSE_MISSION, 'career', '2026-12-30T10:00:00.000Z');
+  return syncActive(opened.store, { circuit: workspaceCircuit(), probeA: null, probeB: null, projectId: null }, '2026-12-30T10:01:00.000Z');
 }
 
 describe('full-lab backup', () => {
@@ -117,6 +132,7 @@ describe('full-lab backup', () => {
       scopeExercises: emptyScopeExerciseStore(),
       cableTester: { ...emptyCableTesterStore(), scenarioId: emptyCableTesterStore().scenarioId, best: {} },
       diagnosticCases: { version: 1 as const, records: { 'case-divider-open': { attempts: 1, evidence: [{ requirementId: 'meter-r2', value: 0, takenAt: '2026-12-30T10:00:00.000Z' }], diagnosis: null, verifiedAt: null, awardedAt: null } } },
+      workspace: workspaceWithEditedRepair(),
     });
 
     it('includes diagnostic cases and microscope progress in the backup and round-trips them', () => {
@@ -132,6 +148,45 @@ describe('full-lab backup', () => {
       expect(loadMicroscopeStore().sessions['mission:mouse-indicator']).toBeDefined();
       expect(loadScopeExerciseStore()).toEqual(emptyScopeExerciseStore());
       expect(loadCableTesterStore()).toEqual(emptyCableTesterStore());
+    });
+
+    it('keeps an unfinished repair and the bench in the backup, and restores the active workspace', async () => {
+      const backup = createFullLabBackup({ ...state(), labProgress: labProgress() });
+      const parsed = parseFullLabBackup(JSON.stringify(backup));
+      const workspace = parsed.state.labProgress!.workspace;
+      expect(workspace.active).toBe('mission:mouse-indicator');
+      expect(activeSession(workspace).circuit).toEqual(workspaceCircuit());
+      expect(workspace.sessions.bench!.circuit.name).toBe('Backup bench');
+      await restoreFullLabBackup(JSON.stringify(backup));
+      expect(loadWorkspaceStore(localStorage, { circuit: createDefaultCircuit(), projectId: null }).active).toBe('mission:mouse-indicator');
+      expect(JSON.parse(localStorage.getItem('eml:current') ?? 'null').name).toBe(workspaceCircuit().name);
+    });
+
+    it('restores an older backup without labProgress: its saved circuit becomes the bench and no repair is invented', async () => {
+      const backup = createFullLabBackup(state()) as unknown as { state: Record<string, unknown> };
+      delete backup.state.labProgress;
+      const parsed = parseFullLabBackup(JSON.stringify(backup));
+      expect(parsed.state.labProgress!.workspace.active).toBe('bench');
+      expect(Object.keys(parsed.state.labProgress!.workspace.sessions)).toEqual(['bench']);
+      await restoreFullLabBackup(JSON.stringify(backup));
+      expect(loadWorkspaceStore(localStorage, { circuit: createDefaultCircuit(), projectId: null }).sessions.bench!.circuit.name).toBe('Backup bench');
+    });
+
+    it('a malformed workspace section recovers to a bench from the backup circuit instead of failing the restore', () => {
+      const backup = JSON.parse(JSON.stringify(createFullLabBackup({ ...state(), labProgress: labProgress() }))) as { state: { labProgress: { workspace: unknown } } };
+      backup.state.labProgress.workspace = { version: 2, active: 'mission:mouse-indicator', sessions: [] };
+      const parsed = parseFullLabBackup(JSON.stringify(backup));
+      expect(parsed.state.labProgress!.workspace.active).toBe('bench');
+      expect(parsed.state.labProgress!.workspace.sessions.bench!.circuit.name).toBe('Backup bench');
+    });
+
+    it('drops a corrupt repair session from the workspace but keeps the bench and the other sessions', () => {
+      const backup = JSON.parse(JSON.stringify(createFullLabBackup({ ...state(), labProgress: labProgress() }))) as { state: { labProgress: { workspace: { sessions: Record<string, { mission: { fault: unknown } }> } } } };
+      backup.state.labProgress.workspace.sessions['mission:mouse-indicator']!.mission.fault = { kind: 'short', componentId: 'R9', description: 'tampered' };
+      const parsed = parseFullLabBackup(JSON.stringify(backup));
+      expect(parsed.state.labProgress!.workspace.sessions['mission:mouse-indicator']).toBeUndefined();
+      expect(parsed.state.labProgress!.workspace.active).toBe('bench');
+      expect(parsed.state.labProgress!.workspace.sessions.bench).toBeDefined();
     });
 
     it('restores an older backup without labProgress by resetting only the newer stores', async () => {

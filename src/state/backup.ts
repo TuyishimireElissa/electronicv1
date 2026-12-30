@@ -9,6 +9,8 @@ import { loadMicroscopeStore, saveMicroscopeStore, type MicroscopeStore } from '
 import { loadScopeExerciseStore, saveScopeExerciseStore, type ScopeExerciseStore } from '../lab/scopeStorage';
 import { loadCableTesterStore, saveCableTesterStore, sanitizeCableTesterStore, type CableTesterStore } from '../lab/cableTesterStorage';
 import { loadDiagnosticCaseStore, saveDiagnosticCaseStore, sanitizeDiagnosticCaseStore, type DiagnosticCaseStore } from '../game/diagnosticCaseStorage';
+import { activeSession, emptyWorkspaceStore, loadWorkspaceStore, sanitizeWorkspaceStore, saveWorkspaceStore, type WorkspaceStore } from '../game/workspaceSessions';
+import { createDefaultCircuit } from '../data/projects';
 
 export const FULL_BACKUP_FORMAT = 'electronics-master-lab-full-backup';
 export const FULL_BACKUP_VERSION = 1;
@@ -19,7 +21,11 @@ export interface LabProgressBackup {
   scopeExercises: ScopeExerciseStore;
   cableTester: CableTesterStore;
   diagnosticCases: DiagnosticCaseStore;
+  /** Resumable bench, repair, and case workspaces. Older backups get one built from their saved circuit. */
+  workspace: WorkspaceStore;
 }
+
+export interface LabProgressFallback { current: Circuit; currentProjectId: string | null }
 
 export interface FullLabBackupState {
   projects: SavedProject[];
@@ -41,14 +47,18 @@ export interface FullLabBackup {
 }
 
 /** Validate each newer store with the same loader the app uses at runtime, so corrupt entries are dropped, not restored. */
-export function sanitizeLabProgress(value: unknown): LabProgressBackup {
+export function sanitizeLabProgress(value: unknown, fallback: LabProgressFallback = { current: createDefaultCircuit(), currentProjectId: null }): LabProgressBackup {
   const section = objectValue(value);
   const via = (raw: unknown) => ({ getItem: () => JSON.stringify(raw ?? null) });
+  const now = new Date().toISOString();
   return {
     microscope: loadMicroscopeStore(via(section.microscope)),
     scopeExercises: loadScopeExerciseStore(via(section.scopeExercises)),
     cableTester: sanitizeCableTesterStore(section.cableTester),
     diagnosticCases: sanitizeDiagnosticCaseStore(section.diagnosticCases),
+    workspace: section.workspace === undefined
+      ? emptyWorkspaceStore(fallback.current, fallback.currentProjectId, now)
+      : sanitizeWorkspaceStore(section.workspace, { circuit: fallback.current, projectId: fallback.currentProjectId }, now),
   };
 }
 
@@ -103,7 +113,7 @@ export function createFullLabBackup(state: FullLabBackupState): FullLabBackup {
       profile: sanitizeProfile(state.profile),
       settings: sanitizeSettings(state.settings),
       progress: sanitizeProgress(state.progress),
-      labProgress: sanitizeLabProgress(state.labProgress),
+      labProgress: sanitizeLabProgress(state.labProgress, { current: state.current, currentProjectId: state.currentProjectId }),
     },
   };
 }
@@ -164,15 +174,15 @@ export function parseFullLabBackup(text: string): FullLabBackup {
       profile: sanitizeProfile(state.profile ?? defaultProfile),
       settings: sanitizeSettings(state.settings ?? defaultSettings),
       progress: sanitizeProgress(state.progress ?? defaultProgress),
-      labProgress: 'labProgress' in state ? sanitizeLabProgressSection(state.labProgress) : sanitizeLabProgress(undefined),
+      labProgress: 'labProgress' in state ? sanitizeLabProgressSection(state.labProgress, { current, currentProjectId }) : sanitizeLabProgress(undefined, { current, currentProjectId }),
     },
   };
 }
 
 /** A present labProgress section must be an object; its entries are then validated one by one. */
-function sanitizeLabProgressSection(value: unknown): LabProgressBackup {
+function sanitizeLabProgressSection(value: unknown, fallback: LabProgressFallback): LabProgressBackup {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Backup has invalid labProgress data.');
-  return sanitizeLabProgress(value);
+  return sanitizeLabProgress(value, fallback);
 }
 
 /** Replace local storage only after parseFullLabBackup has succeeded. */
@@ -187,9 +197,12 @@ export async function restoreFullLabBackupData(backup: FullLabBackup): Promise<v
   saveScopeExerciseStore(labProgress.scopeExercises);
   saveCableTesterStore(labProgress.cableTester);
   saveDiagnosticCaseStore(labProgress.diagnosticCases);
+  saveWorkspaceStore(labProgress.workspace);
+  // The saved current circuit and project are those of the active workspace session.
+  const active = activeSession(labProgress.workspace);
   try {
-    localStorage.setItem('eml:current', JSON.stringify(backup.state.current));
-    localStorage.setItem('eml:current-project', JSON.stringify(backup.state.currentProjectId));
+    localStorage.setItem('eml:current', JSON.stringify(active.circuit));
+    localStorage.setItem('eml:current-project', JSON.stringify(active.projectId));
   } catch { /* the in-memory restore still works when storage is unavailable */ }
 }
 
@@ -207,16 +220,21 @@ export async function currentFullLabBackup(
   profile: UserProfile,
   settings: LabSettings,
   progress: LabProgress,
+  workspace?: WorkspaceStore,
 ): Promise<FullLabBackup> {
-  return createFullLabBackup({ projects: await listProjects(), current, currentProjectId, profile, settings, progress, labProgress: readLabProgress() });
+  const fallback = { current, currentProjectId };
+  return createFullLabBackup({ projects: await listProjects(), current, currentProjectId, profile, settings, progress, labProgress: readLabProgress(workspace, fallback) });
 }
 
-/** Newer progress as stored locally, validated on the way in. */
-export function readLabProgress(): LabProgressBackup {
+/** Newer progress as stored locally, validated on the way in. The workspace comes from the live state when given. */
+export function readLabProgress(workspace?: WorkspaceStore, fallback: LabProgressFallback = { current: createDefaultCircuit(), currentProjectId: null }): LabProgressBackup {
   return {
     microscope: loadMicroscopeStore(),
     scopeExercises: loadScopeExerciseStore(),
     cableTester: loadCableTesterStore(),
     diagnosticCases: loadDiagnosticCaseStore(),
+    workspace: workspace
+      ? sanitizeWorkspaceStore(workspace, { circuit: fallback.current, projectId: fallback.currentProjectId }, new Date().toISOString())
+      : loadWorkspaceStore(localStorage, { circuit: fallback.current, projectId: fallback.currentProjectId }),
   };
 }

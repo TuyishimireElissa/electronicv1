@@ -210,8 +210,14 @@ async function deleteProjectDatabase(): Promise<void> {
   });
 }
 
+/** Every local key the lab writes. Progress stores are cleared with the profile so a reset cannot leave a case marked paid. */
+const LAB_STORAGE_KEYS = [
+  'eml:profile', 'eml:settings', 'eml:progress', 'eml:current', 'eml:current-project', 'eml:onboarded', LOCAL_PROJECTS,
+  'eml:diagnostic-cases-v1', 'eml:workspace-sessions-v1', 'eml:microscope-v1', 'eml:scope-exercises-v1', 'eml:cable-tester-v1',
+];
+
 export async function resetLocalLab(): Promise<void> {
-  for (const key of ['eml:profile', 'eml:settings', 'eml:progress', 'eml:current', 'eml:current-project', 'eml:onboarded', LOCAL_PROJECTS]) {
+  for (const key of LAB_STORAGE_KEYS) {
     try { localStorage.removeItem(key); } catch { /* ignore */ }
   }
   await deleteProjectDatabase();

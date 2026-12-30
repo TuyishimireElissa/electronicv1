@@ -10,6 +10,12 @@ import {
 import { createDefaultCircuit } from '../data/projects';
 import { APP_VERSION } from '../version';
 import { currentFullLabBackup, restoreFullLabBackup } from './backup';
+import { MISSION_MAP } from '../data/missions';
+import { caseById } from '../game/diagnosticCases';
+import {
+  BENCH_KEY, activeSession, discardArchive, emptyWorkspaceStore, isArchiveKey, loadArchiveIntoBench, loadIntoBench, loadWorkspaceStore, openMissionSession, restartMissionSession,
+  saveWorkspaceStore, setActiveMode, sortedSessions, switchTo, syncActive, WORKSPACE_STORAGE_KEY, type WorkspaceSession, type WorkspaceStore,
+} from '../game/workspaceSessions';
 
 export type Route = 'workshop' | 'lab' | 'thermal' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
 export type MissionMode = 'career' | 'practice';
@@ -99,23 +105,27 @@ interface LabContextValue {
   setInstrumentTab: (tab: string) => void;
   toast: ToastMessage | null;
   notify: (message: string, tone?: ToastMessage['tone']) => void;
+  /** Every resumable workspace: the bench, repair and case sessions, and recovered archives. */
+  workspace: { active: string; sessions: WorkspaceSession[] };
+  openWorkspace: (key: string) => void;
+  discardWorkspace: (key: string) => void;
+  returnToBench: () => void;
+  restartMission: (mission: RepairMission, options?: { mode?: MissionMode }) => { archivedKey: string | null };
 }
 
 const LabContext = createContext<LabContextValue | null>(null);
 
-function restoreActiveMission(): RepairMission | null {
+/** The mission that the previous (pre-workspace) version kept in this tab, if it is still valid. */
+function legacyActiveMission(): RepairMission | null {
   try {
-    if (typeof sessionStorage === 'undefined') return null;
     const saved = sessionStorage.getItem('eml:activeMission');
     if (!saved) return null;
     const parsed = JSON.parse(saved) as RepairMission;
-    if (!parsed?.id || !parsed.fault || !parsed.circuit?.components || !parsed.healthyCircuit?.components) return null;
-    const currentSaved = typeof localStorage === 'undefined' ? null : localStorage.getItem('eml:current');
-    if (currentSaved) {
-      const current = JSON.parse(currentSaved) as Circuit;
-      if (current.id !== parsed.circuit.id || current.name !== parsed.circuit.name) return null;
-    }
-    return parsed;
+    const base = parsed?.id ? MISSION_MAP[parsed.id] : undefined;
+    if (!base || !parsed.circuit?.components) return null;
+    const variants = [base.fault, ...(base.faultVariants ?? [])];
+    const fault = variants.find((candidate) => JSON.stringify(candidate) === JSON.stringify(parsed.fault)) ?? base.fault;
+    return { ...base, fault, circuit: parsed.circuit };
   } catch { return null; }
 }
 
@@ -126,6 +136,31 @@ function restoreCurrentProjectId(): string | null {
     const parsed: unknown = JSON.parse(saved);
     return typeof parsed === 'string' ? parsed : null;
   } catch { return null; }
+}
+
+interface BootState { store: WorkspaceStore; circuit: Circuit }
+
+/** Load the resumable workspaces. Before workspaces existed, the single saved circuit becomes the bench. */
+function bootWorkspace(): BootState {
+  const legacy = initialCircuit();
+  const legacyProject = restoreCurrentProjectId();
+  const now = new Date().toISOString();
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(WORKSPACE_STORAGE_KEY); } catch { /* storage unavailable */ }
+  let store: WorkspaceStore;
+  if (stored === null) {
+    const legacyMission = legacyActiveMission();
+    if (legacyMission) {
+      const opened = openMissionSession(emptyWorkspaceStore(createDefaultCircuit(), null, now), legacyMission, sessionStorage.getItem('eml:missionMode') === 'career' ? 'career' : 'practice', now);
+      const session = { ...opened.session, circuit: cloneCircuit(legacy) };
+      store = { ...opened.store, sessions: { ...opened.store.sessions, [session.key]: session } };
+    } else {
+      store = emptyWorkspaceStore(legacy, legacyProject, now);
+    }
+  } else {
+    store = loadWorkspaceStore(localStorage, { circuit: legacy, projectId: legacyProject }, now);
+  }
+  return { store, circuit: activeSession(store).circuit };
 }
 
 function initialCircuit(): Circuit {
@@ -140,8 +175,16 @@ function initialCircuit(): Circuit {
 }
 
 export function LabProvider({ children }: { children: ReactNode }) {
-  const [history, dispatch] = useReducer(historyReducer, undefined, () => initialHistory(initialCircuit()));
+  const [boot] = useState(bootWorkspace);
+  const [history, dispatch] = useReducer(historyReducer, boot.circuit, initialHistory);
   const circuit = history.present;
+  const [workspace, setWorkspaceState] = useState<WorkspaceStore>(boot.store);
+  const workspaceRef = useRef(boot.store);
+  const commitWorkspace = useCallback((next: WorkspaceStore) => {
+    workspaceRef.current = next;
+    setWorkspaceState(next);
+  }, []);
+  const activeWorkspace = activeSession(workspace);
   const [route, setRoute] = useState<Route>('workshop');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -151,18 +194,19 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [simulating, setSimulating] = useState(false);
   const [paused, setPaused] = useState(false);
   const [projects, setProjects] = useState<SavedProject[]>([]);
-  const [currentProjectId, setCurrentProjectId] = useState<string | null>(restoreCurrentProjectId);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(() => activeSession(boot.store).projectId);
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [settings, setSettings] = useState<LabSettings>(() => loadSettings());
   const [progress, setProgress] = useState<LabProgress>(() => loadProgress());
-  const [activeMission, setActiveMission] = useState<RepairMission | null>(restoreActiveMission);
-  const [missionId, setMissionId] = useState<string | null>(() => activeMission?.id ?? null);
-  const [missionMode, setMissionMode] = useState<MissionMode>(() => {
-    try { return sessionStorage.getItem('eml:missionMode') === 'career' ? 'career' : 'practice'; }
-    catch { return 'practice'; }
-  });
-  const [probeA, setProbeA] = useState<Probe | null>(null);
-  const [probeB, setProbeB] = useState<Probe | null>(null);
+  // Mission state is derived from the active workspace session, so it cannot drift from the saved board.
+  const missionId = activeWorkspace.kind === 'repair' || activeWorkspace.kind === 'case' ? activeWorkspace.missionId : null;
+  const activeMission = useMemo<RepairMission | null>(() => {
+    if (!missionId) return null;
+    return activeWorkspace.mission ?? caseById(missionId)?.mission ?? null;
+  }, [missionId, activeWorkspace.mission]);
+  const missionMode: MissionMode = activeWorkspace.mode;
+  const [probeA, setProbeA] = useState<Probe | null>(() => activeSession(boot.store).probeA);
+  const [probeB, setProbeB] = useState<Probe | null>(() => activeSession(boot.store).probeB);
   const [probeTarget, setProbeTarget] = useState<'A' | 'B' | null>(null);
   const [instrumentTab, setInstrumentTab] = useState('multimeter');
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -193,19 +237,29 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const updateCircuit = useCallback((updater: (circuit: Circuit) => Circuit, record = true) => {
     dispatch({ type: 'update', updater, record });
   }, []);
-  const replaceCircuit = useCallback((next: Circuit, options?: { clearProject?: boolean }) => {
-    if (options?.clearProject) setCurrentProjectId(null);
-    const cloned = cloneCircuit(next);
-    try { localStorage.setItem('eml:current', JSON.stringify(cloned)); } catch { /* storage can be unavailable */ }
-    // Loading a new bench or project ends any old repair session. startMission
-    // immediately establishes its own metadata after calling this function.
-    setMissionId(null);
-    setActiveMission(null);
-    try { sessionStorage.removeItem('eml:activeMission'); } catch { /* storage can be unavailable */ }
+  // Live values are copied into the active session before any session switch, so nothing is lost mid-edit.
+  const liveRef = useRef({ circuit, probeA, probeB, projectId: currentProjectId });
+  liveRef.current = { circuit, probeA, probeB, projectId: currentProjectId };
+  const withLive = useCallback((store: WorkspaceStore) => syncActive(store, liveRef.current, new Date().toISOString()), []);
+  const applyActive = useCallback((next: WorkspaceStore) => {
+    const session = activeSession(next);
+    dispatch({ type: 'replace', circuit: session.circuit });
+    setProbeA(session.probeA);
+    setProbeB(session.probeB);
+    setCurrentProjectId(session.projectId);
     setSelectedId(null);
     setSelectedIds([]);
-    dispatch({ type: 'replace', circuit: cloned });
   }, []);
+
+  /** Bench action: the circuit replaces the bench. Repair and case sessions stay saved. */
+  const replaceCircuit = useCallback((next: Circuit, options?: { clearProject?: boolean; projectId?: string | null }) => {
+    const base = withLive(workspaceRef.current);
+    const benchProject = base.sessions[BENCH_KEY]?.projectId ?? null;
+    const projectId = options?.projectId !== undefined ? options.projectId : options?.clearProject ? null : benchProject;
+    const nextStore = loadIntoBench(base, next, { projectId, now: new Date().toISOString() });
+    commitWorkspace(nextStore);
+    applyActive(nextStore);
+  }, [applyActive, commitWorkspace, withLive]);
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);
   const redo = useCallback(() => dispatch({ type: 'redo' }), []);
 
@@ -252,9 +306,12 @@ export function LabProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Persist every committed circuit immediately; a reload must not restore an
-    // older mission when the user changes projects and reloads quickly.
+    // older board when the user changes projects and reloads quickly.
     try { localStorage.setItem('eml:current', JSON.stringify(circuit)); } catch { /* ignore */ }
-  }, [circuit]);
+    const next = syncActive(workspaceRef.current, liveRef.current, new Date().toISOString());
+    if (next !== workspaceRef.current) commitWorkspace(next);
+  }, [circuit, probeA, probeB, currentProjectId, commitWorkspace]);
+  useEffect(() => { saveWorkspaceStore(workspace); }, [workspace]);
   useEffect(() => { saveProfile(profile); }, [profile]);
   useEffect(() => { saveSettings(settings); }, [settings]);
   useEffect(() => { saveProgress(progress); }, [progress]);
@@ -279,9 +336,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const loadProject = useCallback((id: string) => {
     const project = projects.find((candidate) => candidate.id === id);
     if (!project) { notify('Project not found.', 'error'); return; }
-    replaceCircuit(project.circuit);
-    setCurrentProjectId(project.id);
-    setMissionId(null);
+    replaceCircuit(project.circuit, { projectId: project.id });
     setRoute('studio');
     notify(`Loaded “${project.name}”.`, 'success');
   }, [notify, projects, replaceCircuit]);
@@ -295,8 +350,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
 
   const importProjectText = useCallback((text: string): SavedProject => {
     const project = parseProjectFile(text);
-    replaceCircuit(project.circuit);
-    setCurrentProjectId(project.id);
+    replaceCircuit(project.circuit, { projectId: project.id });
     void putProject(project).then(() => listProjects()).then(setProjects);
     setRoute('studio');
     notify(`Imported “${project.name}”.`, 'success');
@@ -311,13 +365,14 @@ export function LabProvider({ children }: { children: ReactNode }) {
 
   const exportFullBackup = useCallback(async () => {
     try {
-      const backup = await currentFullLabBackup(circuit, currentProjectId, profile, settings, progress);
+      const store = withLive(workspaceRef.current);
+      const backup = await currentFullLabBackup(activeSession(store).circuit, activeSession(store).projectId, profile, settings, progress, store);
       downloadText(`electronics-master-lab-backup-${APP_VERSION}.json`, JSON.stringify(backup, null, 2), 'application/json');
       notify(`Full-lab backup exported (${backup.state.projects.length} saved projects).`, 'success');
     } catch (error) {
       notify(`Backup could not be exported: ${error instanceof Error ? error.message : 'unknown error'}`, 'error');
     }
-  }, [circuit, currentProjectId, profile, settings, progress, notify]);
+  }, [profile, settings, progress, notify, withLive]);
 
   const restoreBackup = useCallback(async (text: string) => {
     // The backup operation validates everything before it can remove or
@@ -327,11 +382,13 @@ export function LabProvider({ children }: { children: ReactNode }) {
     setProfile(backup.state.profile);
     setSettings(backup.state.settings);
     setProgress(backup.state.progress);
-    setCurrentProjectId(backup.state.currentProjectId);
-    replaceCircuit(backup.state.current);
+    // Older backups have no workspace section; their saved circuit becomes the bench.
+    const restored = backup.state.labProgress?.workspace ?? emptyWorkspaceStore(backup.state.current, backup.state.currentProjectId);
+    commitWorkspace(restored);
+    applyActive(restored);
     setRoute('studio');
     notify(`Restored ${backup.state.projects.length} saved projects and the current lab.`, 'success');
-  }, [notify, replaceCircuit]);
+  }, [applyActive, commitWorkspace, notify]);
 
   const updateProfile = useCallback((patch: Partial<UserProfile>) => setProfile((current) => ({ ...current, ...patch })), []);
   const addXp = useCallback((amount: number, achievement?: string) => {
@@ -380,48 +437,87 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const recordAssessment = useCallback((id: string, score: number) => setProgress((current) => ({ ...current, assessments: { ...current.assessments, [id]: Math.max(current.assessments[id] ?? 0, score) } })), []);
   const resetLab = useCallback(async () => {
     await resetLocalLab();
-    setCurrentProjectId(null);
     setProjects([]);
     setProfile({ ...defaultProfile, name: 'Lab learner', achievements: [], createdAt: new Date().toISOString() });
     setSettings({ ...defaultSettings });
     setProgress({ lessons: {}, missions: {}, assessments: {} });
-    setMissionId(null);
-    setActiveMission(null);
-    setMissionMode('practice');
-    try { sessionStorage.removeItem('eml:activeMission'); sessionStorage.removeItem('eml:missionMode'); } catch { /* storage can be unavailable */ }
-    setProbeA(null);
-    setProbeB(null);
     setProbeTarget(null);
-    setSelectedId(null);
-    replaceCircuit(createDefaultCircuit());
+    const fresh = emptyWorkspaceStore(createDefaultCircuit(), null);
+    commitWorkspace(fresh);
+    applyActive(fresh);
     setRoute('workshop');
-    notify('Local projects, profile, settings, and progress were reset.', 'success');
-  }, [notify, replaceCircuit]);
+    notify('Local projects, profile, settings, progress, and workspaces were reset.', 'success');
+  }, [applyActive, commitWorkspace, notify]);
 
+  /** Open a repair or case board. An existing session resumes with its edits; nothing is reloaded from the faulty board. */
   const startMission = useCallback((mission: RepairMission, options?: { mode?: MissionMode }) => {
     const mode = options?.mode ?? 'practice';
-    replaceCircuit(mission.circuit);
-    setMissionId(mission.id);
-    setActiveMission(mission);
-    setMissionMode(mode);
-    try {
-      sessionStorage.setItem('eml:activeMission', JSON.stringify(mission));
-      sessionStorage.setItem('eml:missionMode', mode);
-    } catch { /* storage can be unavailable */ }
-    setCurrentProjectId(null);
+    const base = withLive(workspaceRef.current);
+    const opened = openMissionSession(base, mission, mode, new Date().toISOString());
+    commitWorkspace(opened.store);
+    if (opened.store.active !== base.active) applyActive(opened.store);
     setRoute('repairs');
-    notify(`Opened ${mission.device}: ${mission.title}.`, 'info');
-  }, [notify, replaceCircuit]);
+    if (opened.created) notify(`Opened ${mission.device}: ${mission.title}.`, 'info');
+    else if (opened.store.active !== base.active) notify(`Resumed ${mission.device}: ${mission.title}. Your saved edits are back on the board.`, 'info');
+  }, [applyActive, commitWorkspace, notify, withLive]);
+
+  /** Start the board over. Edited boards are archived in Workspaces first. The caller decides the message. */
+  const restartMission = useCallback((mission: RepairMission, options?: { mode?: MissionMode }) => {
+    const mode = options?.mode ?? 'practice';
+    const base = withLive(workspaceRef.current);
+    const restarted = restartMissionSession(base, mission, mode, new Date().toISOString());
+    commitWorkspace(restarted.store);
+    applyActive(restarted.store);
+    setRoute('repairs');
+    return { archivedKey: restarted.archivedKey };
+  }, [applyActive, commitWorkspace, withLive]);
 
   const changeMissionMode = useCallback((mode: MissionMode) => {
-    setMissionMode(mode);
-    try { sessionStorage.setItem('eml:missionMode', mode); } catch { /* storage can be unavailable */ }
-  }, []);
-  const exitMission = useCallback(() => {
-    setMissionId(null);
-    setActiveMission(null);
-    try { sessionStorage.removeItem('eml:activeMission'); } catch { /* storage can be unavailable */ }
-  }, []);
+    commitWorkspace(setActiveMode(withLive(workspaceRef.current), mode));
+  }, [commitWorkspace, withLive]);
+
+  /** Return to the bench. The repair stays saved and can be resumed from Workspaces. */
+  const returnToBench = useCallback(() => {
+    const base = withLive(workspaceRef.current);
+    const next = switchTo(base, BENCH_KEY);
+    if (next === base) return;
+    commitWorkspace(next);
+    applyActive(next);
+    notify('Back on the workbench. Your repair is saved in Workspaces.', 'info');
+  }, [applyActive, commitWorkspace, notify, withLive]);
+
+  const exitMission = returnToBench;
+
+  /** Open any saved workspace. Recovered boards load onto the bench and the previous bench is archived. */
+  const openWorkspace = useCallback((key: string) => {
+    const base = withLive(workspaceRef.current);
+    if (base.active === key) return;
+    const now = new Date().toISOString();
+    if (isArchiveKey(key)) {
+      const next = loadArchiveIntoBench(base, key, now);
+      if (!next) return;
+      commitWorkspace(next);
+      applyActive(next);
+      notify('Recovered board loaded to the bench. The previous bench was kept in Workspaces.', 'success');
+      return;
+    }
+    const next = switchTo(base, key);
+    if (next === base) return;
+    commitWorkspace(next);
+    applyActive(next);
+    notify(`Switched to ${activeSession(next).title}.`, 'info');
+  }, [applyActive, commitWorkspace, notify, withLive]);
+
+  /** Remove one recovered copy. Only archives can be discarded; the active board and saved repairs are never removed here. */
+  const discardWorkspace = useCallback((key: string) => {
+    const base = withLive(workspaceRef.current);
+    const next = discardArchive(base, key);
+    if (next === base) return;
+    commitWorkspace(next);
+    notify('Recovered copy discarded.', 'info');
+  }, [commitWorkspace, notify, withLive]);
+
+  const workspaceView = useMemo(() => ({ active: workspace.active, sessions: sortedSessions(workspace) }), [workspace]);
 
   const value = useMemo<LabContextValue>(() => ({
     route, navigate: setRoute, circuit, updateCircuit, replaceCircuit, undo, redo,
@@ -433,7 +529,8 @@ export function LabProvider({ children }: { children: ReactNode }) {
     profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab,
     missionId, activeMission, missionMode, setMissionMode: changeMissionMode, startMission, exitMission, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget,
     instrumentTab, setInstrumentTab, toast, notify,
-  }), [route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, missionMode, changeMissionMode, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo]);
+    workspace: workspaceView, openWorkspace, discardWorkspace, returnToBench, restartMission,
+  }), [route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, missionMode, changeMissionMode, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo, workspaceView, openWorkspace, discardWorkspace, returnToBench, restartMission]);
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>;
 }

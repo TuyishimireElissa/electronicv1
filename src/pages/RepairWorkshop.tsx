@@ -10,7 +10,9 @@ import { DeviceIllustration } from '../components/repair/DeviceIllustration';
 import { WorkshopScene, type WorkshopStage, type WorkshopTool } from '../components/game/WorkshopScene';
 import { MouseRepairBench } from '../components/game/MouseRepairBench';
 import { DiagnosticCasePanel } from '../components/game/DiagnosticCasePanel';
+import { WorkspacePanel } from '../components/game/WorkspacePanel';
 import { isMouseIndicatorMission } from '../game/mouseRepair';
+import { caseById } from '../game/diagnosticCases';
 import { rewardForMission, orderForMission, playWorkshopCue } from '../game/career';
 import { SolderingStation } from '../components/repair/SolderingStation';
 import { DiagnosisCheck } from '../components/repair/DiagnosisCheck';
@@ -20,7 +22,7 @@ import { Icon } from '../components/Icon';
 import { Badge, Button, Modal } from '../components/ui';
 
 export function RepairWorkshop() {
-  const { missionId, activeMission: savedMission, missionMode, setMissionMode, startMission, exitMission, circuit, updateCircuit, progress, completeMission, addXp, awardCareerRepair, profile, settings, navigate, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
+  const { missionId, activeMission: savedMission, missionMode, setMissionMode, startMission, restartMission, exitMission, circuit, updateCircuit, progress, completeMission, addXp, awardCareerRepair, profile, settings, navigate, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
   const [selectedId, setSelectedId] = useState(missionId ?? MISSIONS[0].id);
   const [solderingOpen, setSolderingOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -35,6 +37,12 @@ export function RepairWorkshop() {
   const activeMission = savedMission?.id === selectedId ? savedMission : selected;
 
   useEffect(() => { if (!missionId) startMission(activeMission); }, []); // Open the first training board when entering the workshop.
+  // The page follows the active board: a case board opens the case track, a repair board opens its mission on the mission board.
+  useEffect(() => {
+    if (!missionId) return;
+    if (caseById(missionId)) setTrack('cases');
+    else { setTrack('missions'); setSelectedId(missionId); }
+  }, [missionId]);
   useEffect(() => { setVerification(null); setDiagnosis(null); setRevealed(false); setStage('intake'); setTool('inspect'); setSchematicOpen(false); setLastPayment(null); }, [selectedId]);
 
   const activeSimulation = useMemo(() => {
@@ -71,8 +79,9 @@ export function RepairWorkshop() {
     setRevealed(false);
     setLastPayment(null);
     completeMission(activeMission.id, { diagnosisScore: undefined, diagnosisPassed: undefined, verificationPassed: undefined });
-    startMission(next, { mode: missionMode });
-    notify('New randomized fault board loaded. Diagnose it from the instruments.', 'info');
+    // A new fault starts a fresh board; any edits to the old one are kept in Workspaces.
+    const result = restartMission(next, { mode: missionMode });
+    notify(result.archivedKey ? 'New randomized fault loaded. Your edited board is kept in Workspaces.' : 'New randomized fault board loaded. Diagnose it from the instruments.', 'info');
   };
   const evaluate = (result: DiagnosisEvaluation) => {
     setDiagnosis(result);
@@ -132,11 +141,13 @@ export function RepairWorkshop() {
 
   if (track === 'cases') return <main className="page repair-page case-page">
     <div className="page-heading compact-heading"><div><span className="eyebrow">VIRTUAL REPAIR WORKSHOP · ADVANCED CASES</span><h1>Diagnose the evidence. Prove the repair.</h1><p>Each case is graded from the solver. Log readings from the meter, scope, microscope, and solver, submit a diagnosis, then verify the repair. Each case pays once.</p></div><div className="heading-actions">{trackSwitch}</div></div>
+    <WorkspacePanel />
     <DiagnosticCasePanel />
   </main>;
 
   return <main className="page repair-page">
-    <div className="page-heading compact-heading"><div><span className="eyebrow">VIRTUAL REPAIR WORKSHOP · LOW VOLTAGE</span><h1>Diagnose. Replace. Verify.</h1><p>Hidden faults change the circuit model. Use instruments, a scored hypothesis, and soldering actions to prove the repair.</p></div><div className="heading-actions">{trackSwitch}<Badge tone={missionMode === 'career' ? 'accent' : 'neutral'}>{missionMode === 'career' ? 'CUSTOMER ORDER' : 'FREE PRACTICE'}</Badge><Badge tone="success">{solvedCount}/{MISSIONS.length} solved</Badge><Button variant="ghost" icon={missionMode === 'career' ? 'play' : 'repair'} onClick={() => { const next = missionMode === 'career' ? 'practice' : 'career'; setMissionMode(next); setVerification(null); setLastPayment(null); notify(next === 'career' ? 'Customer order mode enabled. A verified repair can earn one payment.' : 'Practice mode enabled. Customer payment is disabled.', 'info'); }}>{missionMode === 'career' ? 'Switch to practice' : 'Switch to customer order'}</Button><Button variant="subtle" icon="thermal" onClick={() => navigate('thermal')}>Hot-air & microscope</Button><Button variant="subtle" icon="workshop" onClick={() => { exitMission(); navigate('workshop'); }}>Exit mission</Button></div></div>
+    <div className="page-heading compact-heading"><div><span className="eyebrow">VIRTUAL REPAIR WORKSHOP · LOW VOLTAGE</span><h1>Diagnose. Replace. Verify.</h1><p>Hidden faults change the circuit model. Use instruments, a scored hypothesis, and soldering actions to prove the repair.</p></div><div className="heading-actions">{trackSwitch}<Badge tone={missionMode === 'career' ? 'accent' : 'neutral'}>{missionMode === 'career' ? 'CUSTOMER ORDER' : 'FREE PRACTICE'}</Badge><Badge tone="success">{solvedCount}/{MISSIONS.length} solved</Badge><Button variant="ghost" icon={missionMode === 'career' ? 'play' : 'repair'} onClick={() => { const next = missionMode === 'career' ? 'practice' : 'career'; setMissionMode(next); setVerification(null); setLastPayment(null); notify(next === 'career' ? 'Customer order mode enabled. A verified repair can earn one payment.' : 'Practice mode enabled. Customer payment is disabled.', 'info'); }}>{missionMode === 'career' ? 'Switch to practice' : 'Switch to customer order'}</Button><Button variant="subtle" icon="thermal" onClick={() => navigate('thermal')}>Hot-air & microscope</Button><Button variant="subtle" icon="workshop" title="Your repair stays saved in Workspaces" onClick={() => { exitMission(); navigate('workshop'); }}>Exit to workshop</Button></div></div>
+    <WorkspacePanel />
     <div className="repair-layout">
       <aside className="mission-list"><div className="mission-list-heading"><span className="eyebrow">MISSION BOARD</span><h2>Devices in for repair</h2></div>{MISSIONS.map((mission) => <button key={mission.id} className={`mission-card ${selected.id === mission.id ? 'active' : ''}`} onClick={() => selectMission(mission)}><span className="mission-card-icon"><Icon name={mission.device === 'Computer mouse' ? 'mouse' : mission.device === 'Keyboard' ? 'keyboard' : mission.device.includes('Speaker') || mission.device.includes('amplifier') ? 'speaker' : mission.device.includes('motor') ? 'motor' : mission.device.includes('USB') ? 'usb' : mission.device.includes('clock') ? 'clock' : mission.device.includes('Sensor') ? 'target' : mission.device.includes('lamp') ? 'lamp' : 'chip'} size={18} /></span><span><strong>{mission.device}</strong><small>{mission.title}</small></span>{progress.missions[mission.id]?.solved ? <Icon name="check" size={15} className="mission-solved" /> : <Badge tone={mission.difficulty === 'Beginner' ? 'success' : mission.difficulty === 'Intermediate' ? 'warning' : 'accent'}>{mission.difficulty[0]}</Badge>}</button>)}</aside>
 
