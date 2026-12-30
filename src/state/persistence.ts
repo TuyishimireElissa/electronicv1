@@ -42,11 +42,17 @@ const objectValue = <T,>(value: unknown): Partial<T> => value && typeof value ==
 export function sanitizeProfile(value: unknown): UserProfile {
   const saved = objectValue<UserProfile>(value);
   const createdAt = typeof saved.createdAt === 'string' && Number.isFinite(Date.parse(saved.createdAt)) ? saved.createdAt : new Date().toISOString();
+  const stringList = (value: unknown): string[] | undefined => Array.isArray(value)
+    ? [...new Set(value.filter((item): item is string => typeof item === 'string' && Boolean(item)))]
+    : undefined;
   return {
     name: typeof saved.name === 'string' && saved.name.trim() ? saved.name : defaultProfile.name,
     xp: typeof saved.xp === 'number' && Number.isFinite(saved.xp) ? Math.max(0, saved.xp) : 0,
     achievements: Array.isArray(saved.achievements) ? saved.achievements.filter((item): item is string => typeof item === 'string') : [],
     createdAt,
+    ...(typeof saved.credits === 'number' && Number.isFinite(saved.credits) ? { credits: Math.max(0, Math.floor(saved.credits)) } : {}),
+    ...(stringList(saved.completedOrders) ? { completedOrders: stringList(saved.completedOrders)! } : {}),
+    ...(stringList(saved.upgrades) ? { upgrades: stringList(saved.upgrades)! } : {}),
   };
 }
 export function loadProfile(): UserProfile { return sanitizeProfile(readLocal<unknown>('eml:profile', {})); }

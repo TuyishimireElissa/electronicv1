@@ -12,6 +12,7 @@ import { APP_VERSION } from '../version';
 import { currentFullLabBackup, restoreFullLabBackup } from './backup';
 
 export type Route = 'workshop' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
+export type MissionMode = 'career' | 'practice';
 type CircuitAction =
   | { type: 'update'; updater: (circuit: Circuit) => Circuit; record: boolean }
   | { type: 'replace'; circuit: Circuit }
@@ -74,6 +75,7 @@ interface LabContextValue {
   profile: UserProfile;
   updateProfile: (patch: Partial<UserProfile>) => void;
   addXp: (amount: number, achievement?: string) => void;
+  awardCareerRepair: (missionId: string, credits: number) => void;
   settings: LabSettings;
   updateSettings: (patch: Partial<LabSettings>) => void;
   progress: LabProgress;
@@ -83,7 +85,9 @@ interface LabContextValue {
   resetLab: () => Promise<void>;
   missionId: string | null;
   activeMission: RepairMission | null;
-  startMission: (mission: RepairMission) => void;
+  missionMode: MissionMode;
+  setMissionMode: (mode: MissionMode) => void;
+  startMission: (mission: RepairMission, options?: { mode?: MissionMode }) => void;
   exitMission: () => void;
   probeA: Probe | null;
   probeB: Probe | null;
@@ -153,6 +157,10 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<LabProgress>(() => loadProgress());
   const [activeMission, setActiveMission] = useState<RepairMission | null>(restoreActiveMission);
   const [missionId, setMissionId] = useState<string | null>(() => activeMission?.id ?? null);
+  const [missionMode, setMissionMode] = useState<MissionMode>(() => {
+    try { return sessionStorage.getItem('eml:missionMode') === 'career' ? 'career' : 'practice'; }
+    catch { return 'practice'; }
+  });
   const [probeA, setProbeA] = useState<Probe | null>(null);
   const [probeB, setProbeB] = useState<Probe | null>(null);
   const [probeTarget, setProbeTarget] = useState<'A' | 'B' | null>(null);
@@ -334,6 +342,17 @@ export function LabProvider({ children }: { children: ReactNode }) {
       return { ...current, xp, achievements: [...unlocked] };
     });
   }, []);
+  const awardCareerRepair = useCallback((missionId: string, credits: number) => {
+    setProfile((current) => {
+      const completedOrders = current.completedOrders ?? [];
+      if (completedOrders.includes(missionId)) return current;
+      return {
+        ...current,
+        credits: Math.max(0, (current.credits ?? 0) + Math.max(0, Math.floor(credits))),
+        completedOrders: [...completedOrders, missionId],
+      };
+    });
+  }, []);
   const updateSettings = useCallback((patch: Partial<LabSettings>) => setSettings((current) => ({ ...current, ...patch })), []);
   const updateLessonProgress = useCallback((id: string, patch: Partial<LessonProgress>) => {
     setProgress((current) => {
@@ -367,7 +386,8 @@ export function LabProvider({ children }: { children: ReactNode }) {
     setProgress({ lessons: {}, missions: {}, assessments: {} });
     setMissionId(null);
     setActiveMission(null);
-    try { sessionStorage.removeItem('eml:activeMission'); } catch { /* storage can be unavailable */ }
+    setMissionMode('practice');
+    try { sessionStorage.removeItem('eml:activeMission'); sessionStorage.removeItem('eml:missionMode'); } catch { /* storage can be unavailable */ }
     setProbeA(null);
     setProbeB(null);
     setProbeTarget(null);
@@ -377,15 +397,25 @@ export function LabProvider({ children }: { children: ReactNode }) {
     notify('Local projects, profile, settings, and progress were reset.', 'success');
   }, [notify, replaceCircuit]);
 
-  const startMission = useCallback((mission: RepairMission) => {
+  const startMission = useCallback((mission: RepairMission, options?: { mode?: MissionMode }) => {
+    const mode = options?.mode ?? 'practice';
     replaceCircuit(mission.circuit);
     setMissionId(mission.id);
     setActiveMission(mission);
-    try { sessionStorage.setItem('eml:activeMission', JSON.stringify(mission)); } catch { /* storage can be unavailable */ }
+    setMissionMode(mode);
+    try {
+      sessionStorage.setItem('eml:activeMission', JSON.stringify(mission));
+      sessionStorage.setItem('eml:missionMode', mode);
+    } catch { /* storage can be unavailable */ }
     setCurrentProjectId(null);
     setRoute('repairs');
     notify(`Opened ${mission.device}: ${mission.title}.`, 'info');
   }, [notify, replaceCircuit]);
+
+  const changeMissionMode = useCallback((mode: MissionMode) => {
+    setMissionMode(mode);
+    try { sessionStorage.setItem('eml:missionMode', mode); } catch { /* storage can be unavailable */ }
+  }, []);
   const exitMission = useCallback(() => {
     setMissionId(null);
     setActiveMission(null);
@@ -399,10 +429,10 @@ export function LabProvider({ children }: { children: ReactNode }) {
     simulation, simulationError, simulating, paused,
     runSimulation, pauseSimulation, resetSimulation: runSimulation,
     projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup,
-    profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab,
-    missionId, activeMission, startMission, exitMission, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget,
+    profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab,
+    missionId, activeMission, missionMode, setMissionMode: changeMissionMode, startMission, exitMission, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget,
     instrumentTab, setInstrumentTab, toast, notify,
-  }), [route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo]);
+  }), [route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, missionMode, changeMissionMode, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo]);
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>;
 }

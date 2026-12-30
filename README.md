@@ -1,6 +1,6 @@
 # Electronics Master Lab
 
-A local-first electronics learning workbench built with React, TypeScript, and Vite. It combines a modified-nodal-analysis circuit solver with a schematic editor, virtual instruments, guided lessons, eight learning pathways, and measurement-driven repair missions. No account, API key, microphone, camera, or network simulation service is required.
+A local-first electronics learning workbench and repair-career game built with React, TypeScript, and Vite. It combines a modified-nodal-analysis circuit solver with a schematic editor, virtual instruments, guided lessons, eight learning pathways, a detailed 2.5D repair workshop, and measurement-driven repair missions. No account, API key, microphone, camera, or network simulation service is required. See [the game controls and visual model](docs/GAME.md).
 
 ## Run locally
 
@@ -117,6 +117,9 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] Periodic intermittent-switch transient modeling with phase/duty controls, true-RMS repair verification, replacement cleanup, and legacy-board compatibility.
 - [x] Repair diagnosis with faulty-board and fresh known-good probe comparisons, non-revealing hints, a deterministic hypothesis rubric, joint reflow, component removal/replacement, and independent verification.
 - [x] Seventeen repair missions with hidden faults, diagnostic test points, joint reflow, component removal/replacement, independent verification, multiple independent multi-fault boards, randomized fault variants, and intermittent-contact missions.
+- [x] Default repair-career Workshop with a detailed wooden/ESD 2.5D workbench, device enclosures, PCB traces and joints, tools, lighting/shadows, rotation, continuous zoom, storage drawer, optional synthesized sound, and accessible schematic view.
+- [x] Three featured fictional customer orders (mouse, speaker, low-voltage board), solver-backed preview measurements, inspection stages, career/practice modes, one-time fictional payments, local XP/credits, completed orders, upgrades, and free practice while retaining every existing mission and lab route.
+- [x] Game documentation in [docs/GAME.md](docs/GAME.md), including keyboard controls, simplified physical geometry, measurement boundaries, and visual limitations.
 - [x] Academy containing 36 lessons with demonstrations and solver-backed experiments for biasing, amplifiers, frequency response, digital timing/delay, tolerance, uncertainty, temperature, and systematic diagnosis, plus a five-task practical final assessment graded against fresh simulations.
 - [x] Eight complete learning pathways covering every lesson exactly once: DC/measurement, passives/transients, diodes/semiconductors, analog/amplifiers, signals/filters, digital/timing, sensors/temperature, and repair/diagnosis. Pathway progress and next-lesson actions are saved with lesson progress.
 - [x] A 28-project local library plus the opening bench, with structural checks and finite transient/AC sweeps for every dynamic catalog project.
@@ -130,6 +133,10 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - Added versioned full-lab backup export/restore in Settings, including projects, current circuit, profile, settings, and progress. Schema 1 accepts older app-release backups and rejects newer/unsupported schemas before data is replaced.
 - Added practical simulation-backed final assessment, solver-derived timed-challenge grading, consistent editor snapping, selectable wires, multi-selection/multi-delete, reusable named subcircuits with unique expanded instances and focused hierarchical schematic views, and clearer duplication placement. Saved project and backup formats remain backward-compatible.
 - Added oscilloscope trigger status and an explicitly numerical sampling guide; added optional op-amp transient slew-rate limiting while preserving ideal defaults and AC behavior.
+
+### Game visual and physical-model boundaries
+
+The repair scene is an original 2.5D SVG/CSS illustration, not a 3D engine or a manufacturing-accurate device model. Bench wood, ESD mat, enclosure geometry, copper traces, component placement, tools, lighting, and shadows are simplified for legibility. Camera and lighting controls affect only the view; inspection stages do not simulate real screws, thermal stress, electric shock, fire, or safe handling of physical hardware. Fault overlays use declared mission fault IDs, while circuit edits and solver verification remain authoritative. Customers, payments, credits, and upgrades are fictional game mechanics. The accessible schematic and ordinary browser controls remain available; see [docs/GAME.md](docs/GAME.md) for the complete limitations.
 
 ## Remaining roadmap
 
@@ -151,13 +158,15 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 
 - **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. Placement, dragging, keyboard movement, and duplication honor the snap setting; select a wire and press Delete to remove it. Shift-click or Shift+Enter selects multiple parts and Delete removes the selection and its wires. In **Reusable circuits**, select at least two parts, enter a name, and choose **Save selection as subcircuit**; **Insert** creates an independent flat instance with fresh component/terminal/wire IDs and a labeled group outline. Instances remain editable and can be connected to external parts through their terminals. Use **Schematic views** to open a definition or instance as a focused hierarchy view; **Full circuit** restores the root view. Focused views support selection, parameter editing, and internal wire deletion/creation, while external connections and new parts are handled in the root view. Hierarchy focus is UI state, not a project-format change. The solver remains a flat netlist; nested live-linked hierarchy is not claimed. Keyboard users can place parts with Enter, move a focused component with arrow keys (Shift for fine movement), activate terminals with Enter/Space, and press Escape to cancel a pending wire or probe. A switch with `period = 0` is manual; a positive period in seconds enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
 - **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering with explicit no-crossing feedback, interpolated cursors, and an optional conservative sampling guide labeled as numerical interpolation guidance rather than calibrated uncertainty; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets. Readings come from the solver or from copied-circuit test measurements, not predefined display values.
-- **Repair missions:** start with A/B measurements, compare them with fresh known-good reference readings, optionally open the non-revealing diagnostic hint, score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles.
+- **Repair career game:** the default Workshop opens a 2.5D order board with mouse, speaker, and low-voltage-board orders. Choose a device, use the inspection/enclosure/PCB stages, place A/B probes, and inspect the solver preview. The camera supports rotation, continuous zoom, reset, and work-light control; the storage drawer links to saved projects. **Accept order & start repair** enters career mode, while **Free practice** uses the same circuit without customer payment. The Multimeter preview supports DC voltage, resistance, and continuity using the existing measurement functions. Optional sound is synthesized locally and off by default.
+- **Repair missions:** start with A/B measurements, compare them with fresh known-good reference readings, optionally open the non-revealing diagnostic hint, score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles. Career orders pay fictional credits once after a fresh passing verification; practice and repeated verification do not duplicate customer payments. The accessible **Schematic view** remains available alongside the immersive scene.
+- **Free bench:** switch from **Repair game** to **Free bench** on the Workshop page to use the original compact circuit editor and instrument dock. Circuit Studio, Instruments, Library, Academy, Progress, Settings, project import/export, and full-lab backup remain available through the existing navigation.
 - **Academy and pathways:** choose one of eight pathway cards to open its next incomplete lesson. Load a demonstration, choose **Run experiment**, and inspect the solver-backed value, numerical error report, analysis details, and model note. Enter a reading to check it against that fresh simulation; the documented calculation target is shown separately and is never presented as a simulated measurement. **Practical assessment** runs five fresh experiments and grades numerical answers with per-task error/model feedback; the original quiz **Skill check** remains available. Completion, assessment scores, and pathway progress are saved locally. Free laboratory mode remains available from the main navigation.
 - **Settings:** preferences and learner data remain in this browser. **Show welcome guide** replays onboarding. **Full-lab backup** exports/restores the complete local workbench after validation and confirmation. **Reset local data** permanently removes saved local projects and progress; export a backup first.
 
 ## Persistence and data
 
-The current circuit is written immediately to `localStorage` so a quick reload does not restore an older circuit. The active mission, including randomized fault metadata, is retained in session storage so Studio navigation and reloads do not change which faults are being verified; loading another project explicitly ends the repair session. Saved projects use IndexedDB, with a local-storage fallback where available. Preferences, profile, lesson progress, diagnosis scores, verification status, and assessments use namespaced local-storage keys.
+The current circuit is written immediately to `localStorage` so a quick reload does not restore an older circuit. The active mission, including randomized fault metadata, is retained in session storage so Studio navigation and reloads do not change which faults are being verified; loading another project explicitly ends the repair session. Saved projects use IndexedDB, with a local-storage fallback where available. Preferences, profile, lesson progress, diagnosis scores, verification status, and assessments use namespaced local-storage keys. Optional career fields (fictional credits, completed order IDs, and purchased upgrade IDs) are sanitized with the profile; older profiles without them remain valid and schema-1 full-lab backups retain compatibility.
 
 Full-lab backups use format `electronics-master-lab-full-backup`, schema `1`, and include saved projects, the current circuit and project reference, profile, settings, and progress. Reusable-circuit definitions and group metadata travel with the circuit JSON; hierarchy focus itself is intentionally not persisted. Older project files without those optional fields remain valid. Restore validates every project, circuit, and reusable-circuit section before replacing existing data. An older app-release version with the same schema can be restored; when that legacy release predates profile/settings/progress, omitted sections receive documented defaults. A malformed current backup, a newer schema, or an unknown older schema is rejected with an upgrade/compatibility message rather than partially loaded.
 
@@ -167,7 +176,8 @@ Project import/export, full-lab backup, and instrument CSV/SVG downloads are bro
 
 ```text
 src/
-  components/       Editor, instruments, repair station, onboarding, dialogs, and shared UI
+  components/       Editor, instruments, repair station, 2.5D workbench scene, onboarding, dialogs, and shared UI
+  game/             Fictional orders, career progression, upgrades, and optional offline sound cues
   data/             Projects, lessons, eight pathways, missions, and catalog tests
   pages/            Workshop, studio, library, academy, repair, instruments, and progress
   sim/              Circuit utilities, MNA/AC/transient solver, models, experiments, and repair logic
@@ -177,18 +187,21 @@ docs/MODELING.md    Equations, numerical references, sources, and modeling bound
 tests/browser/      Tracked serial Playwright workflows
 .github/workflows/  Ubuntu and Windows verification
 src/styles.css      Application theme, responsive layout, canvas, and instrument styling
+src/game.css        Repair-game scene, career board, and responsive visual styling
+docs/GAME.md        Game controls, physical-model simplifications, and visual limitations
 ```
 
 ## Verification
 
 Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
 
-- `npm test -- --reporter=dot`: **26 test files, 222 tests passed**.
+- `npm test -- --reporter=dot`: **27 test files, 226 tests passed**.
 - `npm run typecheck`: **passed**.
 - `npm run build`: **passed** (Vite production bundle).
 - `npm run release:windows`: **passed**; the five-file ZIP passed `unzip -t`, and the packaged HTML is self-contained.
-- `npm run test:browser`: **25 serial Playwright tests passed**. Coverage includes editor/instruments, reusable subcircuits and focused hierarchy views, Academy/pathways and practical assessment, onboarding, persistence and full-lab backup/restore, repair, responsive navigation, and offline `file://` startup/save/restore with networking disabled. No browser console errors or uncaught exceptions were reported by the specs.
-- The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact, but **remote CI has not been run** from this checkout. The Windows launcher probe was not executed locally.
+- `npm run test:browser`: **27 serial Playwright tests passed**. Coverage includes the new default workbench, solver preview, schematic dialog, complete mouse career repair using pointer and keyboard activation, one-time payment and reload persistence, practice without payment, editor/instruments, reusable subcircuits and focused hierarchy views, Academy/pathways and practical assessment, onboarding, persistence and full-lab backup/restore, repair, responsive navigation, and offline `file://` startup/save/restore with networking disabled. No browser console errors or uncaught exceptions were reported by the final specs.
+- Desktop and 390px workshop screenshots were inspected locally, along with a complete mouse-and-keyboard career repair. The scene is a simplified illustration; no physical Windows desktop execution or hardware validation is claimed.
+- The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact. **The new game changes have not been pushed or run in remote CI in this session.** The Windows launcher probe was not executed locally.
 
 For the sandbox-only local Chromium binary used during development, the command was:
 

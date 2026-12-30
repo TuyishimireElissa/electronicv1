@@ -87,6 +87,16 @@ describe('full-lab backup', () => {
     expect(loadProfile().name).toBe('Lab learner');
   });
 
+  it('round-trips optional career fields without changing the backup schema', () => {
+    const careerProfile: UserProfile = { ...profile, credits: 80, completedOrders: ['mouse-indicator'], upgrades: ['task-light'] };
+    const backup = createFullLabBackup({ ...state(), profile: careerProfile });
+    const parsed = parseFullLabBackup(JSON.stringify(backup));
+    expect(parsed.version).toBe(FULL_BACKUP_VERSION);
+    expect(parsed.state.profile.credits).toBe(80);
+    expect(parsed.state.profile.completedOrders).toEqual(['mouse-indicator']);
+    expect(parsed.state.profile.upgrades).toEqual(['task-light']);
+  });
+
   it('validates every project before replacing existing data', async () => {
     await putProject(project());
     const backup = createFullLabBackup(state());

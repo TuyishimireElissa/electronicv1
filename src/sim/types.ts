@@ -261,6 +261,10 @@ export interface UserProfile {
   xp: number;
   achievements: string[];
   createdAt: string;
+  /** Optional career fields keep schema-1 backups and older profiles compatible. */
+  credits?: number;
+  completedOrders?: string[];
+  upgrades?: string[];
 }
 
 export interface LabSettings {
