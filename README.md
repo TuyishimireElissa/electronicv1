@@ -60,7 +60,7 @@ npm run preview    # Serve the production build on 0.0.0.0
 
 ## Using the workbench
 
-- **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. A switch with `period = 0` is manual; a positive period enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
+- **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. A switch with `period = 0` is manual; a positive period in seconds (for example, `1ms`) enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
 - **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering and interpolated cursors; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets.
 - **Repair missions:** start with A/B measurements, optionally score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles.
 - **Academy:** load a demonstration, perform the experiment, enter a measurement, and answer the quiz. Completion and assessment scores are saved locally.
@@ -88,7 +88,7 @@ src/
 
 Last verified on **2026-12-30**:
 
-- `npm test -- --reporter=dot`: **14 test files, 139 tests passed**.
+- `npm test -- --reporter=dot`: **14 test files, 141 tests passed**.
 - `npm run typecheck`: **passed**.
 - Production `npm run build`: **passed**.
 - Sandbox Playwright smoke workflow: **20 checks passed, no browser console errors or uncaught exceptions**, including Bode sweep, instrument exports, randomized repair/diagnosis controls, and Studio/reload persistence.

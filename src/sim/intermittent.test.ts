@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MISSION_MAP } from '../data/missions';
-import { cloneCircuit } from './circuit';
+import { cloneCircuit, parseEngineering } from './circuit';
 import { makeComponent } from './library';
 import { waveformMetrics } from './measurements';
 import { applyFault, isFaultActive, replacementParameters, verifyMission } from './repair';
@@ -26,6 +26,12 @@ function switchedCircuit(overrides: Record<string, string | number | boolean> = 
 }
 
 describe('time-varying switch contacts', () => {
+  it('accepts engineering time values for contact periods', () => {
+    expect(parseEngineering('1ms')).toBeCloseTo(0.001, 12);
+    expect(parseEngineering('250us')).toBeCloseTo(0.00025, 12);
+    expect(parseEngineering('10ns')).toBeCloseTo(1e-8, 12);
+  });
+
   it('keeps the manual DC operating point and AC small-signal stamp unchanged', () => {
     const periodic = switchedCircuit();
     const dc = simulateCircuit(periodic, { analysis: 'dc' });
@@ -69,6 +75,18 @@ describe('time-varying switch contacts', () => {
 });
 
 describe('intermittent repair verification', () => {
+  it('supports RMS verification of a switch component without an explicit pin', () => {
+    const mission = MISSION_MAP['keyboard-intermittent-backlight'];
+    const expectedSwitchDrop = 12 * 0.05 / (20 + 0.05);
+    const switchMission = { ...mission, verification: { componentId: 'S1', quantity: 'rms' as const, expected: expectedSwitchDrop, tolerance: 0.01, unit: 'V' } };
+    const healthy = verifyMission(switchMission, mission.healthyCircuit);
+    expect(healthy.passed).toBe(true);
+    expect(healthy.referenceActual).toBeCloseTo(expectedSwitchDrop, 3);
+    const faulty = verifyMission(switchMission, mission.circuit);
+    expect(faulty.passed).toBe(false);
+    expect(faulty.actual).toBeGreaterThan(8);
+  });
+
   it('treats legacy switch boards without periodic fields as manual contacts', () => {
     const original = MISSION_MAP['keyboard-backlight'];
     const healthyCircuit = cloneCircuit(original.healthyCircuit);

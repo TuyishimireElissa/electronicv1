@@ -51,7 +51,7 @@ export function Inspector() {
     <div className="inspector-actions"><IconButton icon="rotate" label="Rotate component" onClick={rotate} /><IconButton icon="copy" label="Duplicate component" onClick={duplicate} /><IconButton icon="trash" label="Delete component" onClick={remove} /></div>
     <Panel title="Parameters" subtitle="Engineering notation accepted" className="parameter-panel">
       <div className="parameter-list">{definition.parameters.length ? definition.parameters.map((parameter) => {
-        const value = component.params[parameter.key];
+        const value = component.params[parameter.key] ?? definition.defaults[parameter.key];
         const numeric = typeof value === 'number' ? value : parseEngineering(value);
         const invalid = parameter.kind === 'number' && (!Number.isFinite(numeric) || (parameter.min !== undefined && numeric < parameter.min) || (parameter.max !== undefined && numeric > parameter.max));
         return <label className={`parameter-row ${invalid ? 'invalid' : ''}`} key={parameter.key}><span>{parameter.label}{parameter.unit && <small>{parameter.unit}</small>}</span>{parameter.kind === 'boolean' ? <input type="checkbox" checked={Boolean(value)} onChange={(event) => updateParam(parameter.key, event.target.checked)} /> : parameter.kind === 'select' ? <select value={String(value)} onChange={(event) => updateParam(parameter.key, event.target.value)}>{parameter.options?.map((option) => <option key={String(option.value)} value={String(option.value)}>{option.label}</option>)}</select> : <input type="text" inputMode="decimal" value={String(value ?? '')} onChange={(event) => updateParam(parameter.key, event.target.value)} aria-label={parameter.label} />}{invalid && <em>Check value</em>}</label>;

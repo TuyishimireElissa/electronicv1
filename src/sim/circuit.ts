@@ -17,6 +17,12 @@ export function parseEngineering(value: unknown): number {
   if (value == null) return Number.NaN;
   const text = String(value).trim().replace(/,/g, '');
   if (!text) return Number.NaN;
+  const timeMatch = text.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(ms|us|µs|μs|ns|s)$/i);
+  if (timeMatch) {
+    const number = Number(timeMatch[1]);
+    const multipliers: Record<string, number> = { s: 1, ms: 1e-3, us: 1e-6, 'µs': 1e-6, 'μs': 1e-6, ns: 1e-9 };
+    return number * multipliers[timeMatch[2].toLowerCase()];
+  }
   const match = text.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-zA-ZΩµμ%]*)$/);
   if (!match) return Number.NaN;
   const number = Number(match[1]);

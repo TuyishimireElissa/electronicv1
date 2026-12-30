@@ -761,7 +761,7 @@ function signalNames(circuit: Circuit, netlist: Netlist): string[] {
   const names = ['node:0', ...netlist.nodes.map((node) => `node:${node}`)];
   for (const component of circuit.components) {
     if (['dc-source', 'ac-source', 'pulse-source', 'current-source', 'usb'].includes(component.type)) names.push(`source:${component.id}`);
-    if (['resistor', 'capacitor', 'inductor', 'led', 'diode', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'opamp', 'motor', 'speaker', 'lamp'].includes(component.type)) names.push(`component:${component.id}`);
+    if (['resistor', 'capacitor', 'inductor', 'led', 'diode', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'opamp', 'motor', 'speaker', 'lamp', 'switch'].includes(component.type)) names.push(`component:${component.id}`);
     for (const pin of getComponentDefinition(component.type).pins) names.push(`pin:${component.id}:${pin.name}`);
   }
   return names;
