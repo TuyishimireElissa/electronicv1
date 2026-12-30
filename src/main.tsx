@@ -12,6 +12,7 @@ import './lab/thermal.css';
 import './lab/microscope.css';
 import './lab/cable-tester.css';
 import './components/instruments/oscilloscope.css';
+import './components/game/diagnosticCases.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -9,6 +9,7 @@ import type { RepairMission } from '../sim/types';
 import { DeviceIllustration } from '../components/repair/DeviceIllustration';
 import { WorkshopScene, type WorkshopStage, type WorkshopTool } from '../components/game/WorkshopScene';
 import { MouseRepairBench } from '../components/game/MouseRepairBench';
+import { DiagnosticCasePanel } from '../components/game/DiagnosticCasePanel';
 import { isMouseIndicatorMission } from '../game/mouseRepair';
 import { rewardForMission, orderForMission, playWorkshopCue } from '../game/career';
 import { SolderingStation } from '../components/repair/SolderingStation';
@@ -29,6 +30,7 @@ export function RepairWorkshop() {
   const [tool, setTool] = useState<WorkshopTool>('inspect');
   const [schematicOpen, setSchematicOpen] = useState(false);
   const [lastPayment, setLastPayment] = useState<{ credits: number; xp: number } | null>(null);
+  const [track, setTrack] = useState<'missions' | 'cases'>('missions');
   const selected = MISSION_MAP[selectedId] ?? MISSIONS[0];
   const activeMission = savedMission?.id === selectedId ? savedMission : selected;
 
@@ -118,8 +120,23 @@ export function RepairWorkshop() {
   const solvedCount = Object.values(progress.missions).filter((mission) => mission.solved).length;
   const injectedFaults = [activeMission.fault, ...(activeMission.additionalFaults ?? [])];
 
+  const openMissionTrack = () => {
+    setTrack('missions');
+    // Reload the selected mission so the bench never shows a case board under a mission title.
+    if (missionId !== selected.id) startMission(selected, { mode: missionMode });
+  };
+  const trackSwitch = <div className="game-mode-switch track-switch" role="group" aria-label="Repair track">
+    <button aria-pressed={track === 'missions'} className={track === 'missions' ? 'active' : ''} onClick={openMissionTrack}>Mission board</button>
+    <button aria-pressed={track === 'cases'} className={track === 'cases' ? 'active' : ''} onClick={() => setTrack('cases')}>Diagnostic cases</button>
+  </div>;
+
+  if (track === 'cases') return <main className="page repair-page case-page">
+    <div className="page-heading compact-heading"><div><span className="eyebrow">VIRTUAL REPAIR WORKSHOP · ADVANCED CASES</span><h1>Diagnose the evidence. Prove the repair.</h1><p>Each case is graded from the solver. Log readings from the meter, scope, microscope, and solver, submit a diagnosis, then verify the repair. Each case pays once.</p></div><div className="heading-actions">{trackSwitch}</div></div>
+    <DiagnosticCasePanel />
+  </main>;
+
   return <main className="page repair-page">
-    <div className="page-heading compact-heading"><div><span className="eyebrow">VIRTUAL REPAIR WORKSHOP · LOW VOLTAGE</span><h1>Diagnose. Replace. Verify.</h1><p>Hidden faults change the circuit model. Use instruments, a scored hypothesis, and soldering actions to prove the repair.</p></div><div className="heading-actions"><Badge tone={missionMode === 'career' ? 'accent' : 'neutral'}>{missionMode === 'career' ? 'CUSTOMER ORDER' : 'FREE PRACTICE'}</Badge><Badge tone="success">{solvedCount}/{MISSIONS.length} solved</Badge><Button variant="ghost" icon={missionMode === 'career' ? 'play' : 'repair'} onClick={() => { const next = missionMode === 'career' ? 'practice' : 'career'; setMissionMode(next); setVerification(null); setLastPayment(null); notify(next === 'career' ? 'Customer order mode enabled. A verified repair can earn one payment.' : 'Practice mode enabled. Customer payment is disabled.', 'info'); }}>{missionMode === 'career' ? 'Switch to practice' : 'Switch to customer order'}</Button><Button variant="subtle" icon="thermal" onClick={() => navigate('thermal')}>Hot-air & microscope</Button><Button variant="subtle" icon="workshop" onClick={() => { exitMission(); navigate('workshop'); }}>Exit mission</Button></div></div>
+    <div className="page-heading compact-heading"><div><span className="eyebrow">VIRTUAL REPAIR WORKSHOP · LOW VOLTAGE</span><h1>Diagnose. Replace. Verify.</h1><p>Hidden faults change the circuit model. Use instruments, a scored hypothesis, and soldering actions to prove the repair.</p></div><div className="heading-actions">{trackSwitch}<Badge tone={missionMode === 'career' ? 'accent' : 'neutral'}>{missionMode === 'career' ? 'CUSTOMER ORDER' : 'FREE PRACTICE'}</Badge><Badge tone="success">{solvedCount}/{MISSIONS.length} solved</Badge><Button variant="ghost" icon={missionMode === 'career' ? 'play' : 'repair'} onClick={() => { const next = missionMode === 'career' ? 'practice' : 'career'; setMissionMode(next); setVerification(null); setLastPayment(null); notify(next === 'career' ? 'Customer order mode enabled. A verified repair can earn one payment.' : 'Practice mode enabled. Customer payment is disabled.', 'info'); }}>{missionMode === 'career' ? 'Switch to practice' : 'Switch to customer order'}</Button><Button variant="subtle" icon="thermal" onClick={() => navigate('thermal')}>Hot-air & microscope</Button><Button variant="subtle" icon="workshop" onClick={() => { exitMission(); navigate('workshop'); }}>Exit mission</Button></div></div>
     <div className="repair-layout">
       <aside className="mission-list"><div className="mission-list-heading"><span className="eyebrow">MISSION BOARD</span><h2>Devices in for repair</h2></div>{MISSIONS.map((mission) => <button key={mission.id} className={`mission-card ${selected.id === mission.id ? 'active' : ''}`} onClick={() => selectMission(mission)}><span className="mission-card-icon"><Icon name={mission.device === 'Computer mouse' ? 'mouse' : mission.device === 'Keyboard' ? 'keyboard' : mission.device.includes('Speaker') || mission.device.includes('amplifier') ? 'speaker' : mission.device.includes('motor') ? 'motor' : mission.device.includes('USB') ? 'usb' : mission.device.includes('clock') ? 'clock' : mission.device.includes('Sensor') ? 'target' : mission.device.includes('lamp') ? 'lamp' : 'chip'} size={18} /></span><span><strong>{mission.device}</strong><small>{mission.title}</small></span>{progress.missions[mission.id]?.solved ? <Icon name="check" size={15} className="mission-solved" /> : <Badge tone={mission.difficulty === 'Beginner' ? 'success' : mission.difficulty === 'Intermediate' ? 'warning' : 'accent'}>{mission.difficulty[0]}</Badge>}</button>)}</aside>
 

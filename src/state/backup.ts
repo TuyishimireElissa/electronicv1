@@ -5,9 +5,21 @@ import {
   defaultProfile, defaultProgress, defaultSettings, listProjects, parseProjectFile, putProject, removeProject, saveProfile, saveProgress, saveSettings, sanitizeProfile,
   sanitizeProgress, sanitizeSettings, serializeProject, type SavedProject,
 } from './persistence';
+import { loadMicroscopeStore, saveMicroscopeStore, type MicroscopeStore } from '../lab/microscopeStorage';
+import { loadScopeExerciseStore, saveScopeExerciseStore, type ScopeExerciseStore } from '../lab/scopeStorage';
+import { loadCableTesterStore, saveCableTesterStore, sanitizeCableTesterStore, type CableTesterStore } from '../lab/cableTesterStorage';
+import { loadDiagnosticCaseStore, saveDiagnosticCaseStore, sanitizeDiagnosticCaseStore, type DiagnosticCaseStore } from '../game/diagnosticCaseStorage';
 
 export const FULL_BACKUP_FORMAT = 'electronics-master-lab-full-backup';
 export const FULL_BACKUP_VERSION = 1;
+
+/** Newer lab progress. Optional in backups so every version 1 backup from earlier releases still restores. */
+export interface LabProgressBackup {
+  microscope: MicroscopeStore;
+  scopeExercises: ScopeExerciseStore;
+  cableTester: CableTesterStore;
+  diagnosticCases: DiagnosticCaseStore;
+}
 
 export interface FullLabBackupState {
   projects: SavedProject[];
@@ -16,6 +28,7 @@ export interface FullLabBackupState {
   profile: UserProfile;
   settings: LabSettings;
   progress: LabProgress;
+  labProgress?: LabProgressBackup;
 }
 
 export interface FullLabBackup {
@@ -25,6 +38,18 @@ export interface FullLabBackup {
   appVersion: string;
   exportedAt: string;
   state: FullLabBackupState;
+}
+
+/** Validate each newer store with the same loader the app uses at runtime, so corrupt entries are dropped, not restored. */
+export function sanitizeLabProgress(value: unknown): LabProgressBackup {
+  const section = objectValue(value);
+  const via = (raw: unknown) => ({ getItem: () => JSON.stringify(raw ?? null) });
+  return {
+    microscope: loadMicroscopeStore(via(section.microscope)),
+    scopeExercises: loadScopeExerciseStore(via(section.scopeExercises)),
+    cableTester: sanitizeCableTesterStore(section.cableTester),
+    diagnosticCases: sanitizeDiagnosticCaseStore(section.diagnosticCases),
+  };
 }
 
 const objectValue = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -78,6 +103,7 @@ export function createFullLabBackup(state: FullLabBackupState): FullLabBackup {
       profile: sanitizeProfile(state.profile),
       settings: sanitizeSettings(state.settings),
       progress: sanitizeProgress(state.progress),
+      labProgress: sanitizeLabProgress(state.labProgress),
     },
   };
 }
@@ -138,8 +164,15 @@ export function parseFullLabBackup(text: string): FullLabBackup {
       profile: sanitizeProfile(state.profile ?? defaultProfile),
       settings: sanitizeSettings(state.settings ?? defaultSettings),
       progress: sanitizeProgress(state.progress ?? defaultProgress),
+      labProgress: 'labProgress' in state ? sanitizeLabProgressSection(state.labProgress) : sanitizeLabProgress(undefined),
     },
   };
+}
+
+/** A present labProgress section must be an object; its entries are then validated one by one. */
+function sanitizeLabProgressSection(value: unknown): LabProgressBackup {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Backup has invalid labProgress data.');
+  return sanitizeLabProgress(value);
 }
 
 /** Replace local storage only after parseFullLabBackup has succeeded. */
@@ -149,6 +182,11 @@ export async function restoreFullLabBackupData(backup: FullLabBackup): Promise<v
   saveProfile(backup.state.profile);
   saveSettings(backup.state.settings);
   saveProgress(backup.state.progress);
+  const labProgress = backup.state.labProgress ?? sanitizeLabProgress(undefined);
+  saveMicroscopeStore(labProgress.microscope);
+  saveScopeExerciseStore(labProgress.scopeExercises);
+  saveCableTesterStore(labProgress.cableTester);
+  saveDiagnosticCaseStore(labProgress.diagnosticCases);
   try {
     localStorage.setItem('eml:current', JSON.stringify(backup.state.current));
     localStorage.setItem('eml:current-project', JSON.stringify(backup.state.currentProjectId));
@@ -170,5 +208,15 @@ export async function currentFullLabBackup(
   settings: LabSettings,
   progress: LabProgress,
 ): Promise<FullLabBackup> {
-  return createFullLabBackup({ projects: await listProjects(), current, currentProjectId, profile, settings, progress });
+  return createFullLabBackup({ projects: await listProjects(), current, currentProjectId, profile, settings, progress, labProgress: readLabProgress() });
+}
+
+/** Newer progress as stored locally, validated on the way in. */
+export function readLabProgress(): LabProgressBackup {
+  return {
+    microscope: loadMicroscopeStore(),
+    scopeExercises: loadScopeExerciseStore(),
+    cableTester: loadCableTesterStore(),
+    diagnosticCases: loadDiagnosticCaseStore(),
+  };
 }

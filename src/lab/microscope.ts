@@ -245,7 +245,7 @@ function seededFocus(seed: string): number {
 }
 
 /** Up to eight board sites for a repair mission: fault targets first, then remaining parts and joints. */
-function missionBoard(mission: RepairMission): InspectionBoard {
+export function missionBoard(mission: RepairMission): InspectionBoard {
   const healthy = mission.healthyCircuit;
   const components = healthy.components.filter((component) => component.type !== 'ground');
   const wires = healthy.wires;

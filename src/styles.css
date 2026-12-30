@@ -158,8 +158,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .toast-error { border-color: rgba(251,129,145,.4); } .toast-error > svg { color: var(--danger); }
 .toast-info > svg { color: var(--accent); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-.keyboard-help { position: fixed; z-index: 20; right: 17px; bottom: 13px; display: flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--faint); font-size: 9px; padding: 4px; }
-.keyboard-help:hover { color: var(--accent); }
+.shortcuts-button { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; }
+.shortcuts-button:hover, .shortcuts-button:focus-visible { color: var(--accent); border-color: var(--accent); }
+.shortcuts-button kbd { font-size: 10px; color: var(--faint); }
+@media (max-width: 1080px) { .shortcuts-button span { display: none; } }
 .shortcut-list { display: flex; flex-direction: column; gap: 10px; }
 .shortcut-list > div { display: flex; align-items: center; gap: 7px; padding-bottom: 9px; border-bottom: 1px solid var(--line-soft); }
 .shortcut-list > div > span { flex: 1; color: var(--text-soft); font-size: 11px; }

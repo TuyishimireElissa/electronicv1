@@ -6,6 +6,11 @@ import {
   type FullLabBackupState,
 } from './backup';
 import { listProjects, loadProfile, loadSettings, loadProgress, putProject, type SavedProject } from './persistence';
+import { loadMicroscopeStore, saveMicroscopeStore, emptyMicroscopeStore } from '../lab/microscopeStorage';
+import { loadScopeExerciseStore, emptyScopeExerciseStore } from '../lab/scopeStorage';
+import { loadCableTesterStore, emptyCableTesterStore } from '../lab/cableTesterStorage';
+import { loadDiagnosticCaseStore, emptyDiagnosticCaseStore, DIAGNOSTIC_CASE_STORAGE_KEY } from '../game/diagnosticCaseStorage';
+import { createMicroscopeSession } from '../lab/microscope';
 
 const circuit = (): Circuit => {
   const value = createDefaultCircuit();
@@ -104,5 +109,54 @@ describe('full-lab backup', () => {
     malformed.state.projects.push({ id: 'broken', name: 'Broken', circuit: { components: [], wires: [] } });
     await expect(restoreFullLabBackup(JSON.stringify(malformed))).rejects.toThrow(/project 2 is invalid/);
     expect((await listProjects()).map((item) => item.id)).toEqual(['backup-project']);
+  });
+
+  describe('newer lab progress', () => {
+    const labProgress = () => ({
+      microscope: { ...emptyMicroscopeStore(), activeExerciseId: 'mission:mouse-indicator', sessions: { 'mission:mouse-indicator': createMicroscopeSession('mission:mouse-indicator') } },
+      scopeExercises: emptyScopeExerciseStore(),
+      cableTester: { ...emptyCableTesterStore(), scenarioId: emptyCableTesterStore().scenarioId, best: {} },
+      diagnosticCases: { version: 1 as const, records: { 'case-divider-open': { attempts: 1, evidence: [{ requirementId: 'meter-r2', value: 0, takenAt: '2026-12-30T10:00:00.000Z' }], diagnosis: null, verifiedAt: null, awardedAt: null } } },
+    });
+
+    it('includes diagnostic cases and microscope progress in the backup and round-trips them', () => {
+      const backup = createFullLabBackup({ ...state(), labProgress: labProgress() });
+      const parsed = parseFullLabBackup(JSON.stringify(backup));
+      expect(parsed.state.labProgress?.diagnosticCases.records['case-divider-open'].evidence[0].value).toBe(0);
+      expect(parsed.state.labProgress?.microscope.sessions['mission:mouse-indicator']).toBeDefined();
+    });
+
+    it('restores newer progress into local storage with the same validation', async () => {
+      await restoreFullLabBackup(JSON.stringify(createFullLabBackup({ ...state(), labProgress: labProgress() })));
+      expect(loadDiagnosticCaseStore().records['case-divider-open'].attempts).toBe(1);
+      expect(loadMicroscopeStore().sessions['mission:mouse-indicator']).toBeDefined();
+      expect(loadScopeExerciseStore()).toEqual(emptyScopeExerciseStore());
+      expect(loadCableTesterStore()).toEqual(emptyCableTesterStore());
+    });
+
+    it('restores an older backup without labProgress by resetting only the newer stores', async () => {
+      saveMicroscopeStore({ ...emptyMicroscopeStore(), activeExerciseId: 'joint-survey' });
+      localStorage.setItem(DIAGNOSTIC_CASE_STORAGE_KEY, JSON.stringify({ version: 1, records: { 'case-divider-open': { attempts: 3, evidence: [], diagnosis: null, verifiedAt: null, awardedAt: null } } }));
+      const backup = createFullLabBackup(state()) as unknown as { state: Record<string, unknown> };
+      delete backup.state.labProgress;
+      await restoreFullLabBackup(JSON.stringify(backup));
+      expect(loadDiagnosticCaseStore()).toEqual(emptyDiagnosticCaseStore());
+      expect(loadMicroscopeStore().activeExerciseId).toBe('joint-survey');
+    });
+
+    it('rejects a labProgress section that is not an object, without touching local data', async () => {
+      await putProject(project());
+      const backup = JSON.parse(JSON.stringify(createFullLabBackup(state()))) as { state: Record<string, unknown> };
+      backup.state.labProgress = 'corrupt';
+      await expect(restoreFullLabBackup(JSON.stringify(backup))).rejects.toThrow(/invalid labProgress/);
+      expect((await listProjects()).map((item) => item.id)).toEqual(['backup-project']);
+    });
+
+    it('drops corrupt entries inside labProgress instead of restoring them', () => {
+      const backup = JSON.parse(JSON.stringify(createFullLabBackup({ ...state(), labProgress: labProgress() }))) as { state: { labProgress: { diagnosticCases: { records: Record<string, unknown> } } } };
+      backup.state.labProgress.diagnosticCases.records['case-unknown'] = { attempts: 1, evidence: [], diagnosis: null, verifiedAt: null, awardedAt: null };
+      const parsed = parseFullLabBackup(JSON.stringify(backup));
+      expect(Object.keys(parsed.state.labProgress!.diagnosticCases.records)).toEqual(['case-divider-open']);
+    });
   });
 });

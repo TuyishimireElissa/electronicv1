@@ -4,48 +4,24 @@ import { playWorkshopCue } from '../game/career';
 import { Badge, Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { CABLE_COLORS } from './models';
+import { loadCableTesterStore, saveCableTesterStore, type CableTesterStore } from './cableTesterStorage';
 import {
   CABLE_SCENARIOS, CABLE_VERDICTS, VERDICT_LABELS, cableScenario, createCableTesterSession, isValidCableTesterSession,
   performCableTesterAction, readCable, truthVerdict, type CableTesterAction, type CableTesterSession, type CableVerdict,
 } from './cableTester';
 
-const STORAGE_KEY = 'eml:cable-tester-v1';
 const COMPLETION_XP = 100;
-
-interface Store { version: 1; scenarioId: string; sessions: Record<string, CableTesterSession>; best: Record<string, number> }
-
-function loadStore(): Store {
-  const fallback: Store = { version: 1, scenarioId: CABLE_SCENARIOS[0]!.id, sessions: {}, best: {} };
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return fallback;
-    const parsed = JSON.parse(saved) as Partial<Store>;
-    if (!parsed || parsed.version !== 1 || typeof parsed.sessions !== 'object' || parsed.sessions === null) return fallback;
-    const sessions: Record<string, CableTesterSession> = {};
-    for (const [id, session] of Object.entries(parsed.sessions)) {
-      if (isValidCableTesterSession(session) && session.scenarioId === id) sessions[id] = session;
-    }
-    const best: Record<string, number> = {};
-    for (const [id, score] of Object.entries(parsed.best ?? {})) {
-      if (cableScenario(id) && typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 100) best[id] = score;
-    }
-    const scenarioId = typeof parsed.scenarioId === 'string' && cableScenario(parsed.scenarioId) ? parsed.scenarioId : fallback.scenarioId;
-    return { version: 1, scenarioId, sessions, best };
-  } catch {
-    return fallback;
-  }
-}
 
 export function CableTesterBench() {
   const { addXp, notify, settings } = useLab();
-  const [store, setStore] = useState<Store>(loadStore);
+  const [store, setStore] = useState<CableTesterStore>(() => loadCableTesterStore());
   const [message, setMessage] = useState('Run the continuity and far-end map test, inspect any wire with no continuity, then classify all eight wires.');
   const scenario = cableScenario(store.scenarioId) ?? CABLE_SCENARIOS[0]!;
   const session = store.sessions[scenario.id] ?? createCableTesterSession(scenario.id);
   const readings = readCable(scenario.state);
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch { /* The tester remains usable without storage. */ }
+    saveCableTesterStore(store);
   }, [store]);
 
   const dispatch = (action: CableTesterAction) => {

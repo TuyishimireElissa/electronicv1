@@ -49,3 +49,24 @@ The scene is designed for desktop and narrow screens, but it is not a certified 
 ## Verification performed in this checkout
 
 The implementation includes unit coverage for career metadata/profile compatibility and serial Playwright coverage for the default scene, solver preview, schematic dialog, a complete mouse career repair, one-time payment, reload persistence, and practice without payment. Desktop and 390px screenshots were inspected during development. See the README verification section for the exact final test totals and any checks not executed.
+
+## Diagnostic cases (advanced career track)
+
+Open **Repair workshop → Diagnostic cases** to work through four graded cases in order. Each case uses one of the existing circuit projects with a single declared fault. The customer symptom is shown first; the rest of the case is built from evidence.
+
+| # | Case | Difficulty | Fictional reward | Fault (declared) |
+|---|------|-----------|------------------|------------------|
+| 1 | Output tap reads zero | Beginner | 60 credits · 100 XP | Divider joint W2 cold/broken (`voltage-divider`) |
+| 2 | Indicator is too dim | Beginner | 80 credits · 120 XP | LED resistor R1 drifted to 33 kΩ (`led-circuit`) |
+| 3 | Reference output is dead and warm | Intermediate | 100 credits · 150 XP | Zener load resistor R2 shorted (`zener-regulator`) |
+| 4 | Output clips at the rails | Advanced | 150 credits · 200 XP | Feedback resistor R2 drifted to 47 kΩ (`opamp-inverter`) |
+
+Each case runs through four stages:
+
+1. **Evidence.** Log readings from the bench. The multimeter reads the solver state at the chosen A/B probes; the microscope inspects a joint or part with a light mode; the oscilloscope measures a peak or peak-to-peak value; the solver predicts the healthy value. A reading is logged only when the instrument returns a finite value from a complete solver run. Readings taken after a repair are rejected.
+2. **Diagnose.** Choose the faulty component or joint, state which evidence you used (visual, measurement, or both), and write a short hypothesis. The diagnosis is accepted only after every evidence requirement for the case has been accepted (each logged reading is checked against the solver), and the chosen parts and evidence method must match the declared fault. The score shows which part is missing when it is not yet accepted.
+3. **Repair.** Use the existing soldering station and mission tools on the live board. Reloading the faulty board clears evidence and diagnosis but keeps attempt counts.
+4. **Verify and paid.** Verification re-runs the solver and checks the case's declared output quantity against the healthy value within its tolerance. A passing verification pays the case reward once; repeat verification does not pay again. Payment is recorded in `eml:diagnostic-cases-v1` and restored with the full-lab backup.
+
+Limits: the cases are educational simulations. Readings come from the solver and the existing educational instrument models, not from calibrated hardware, and the oscilloscope has no probe loading, bandwidth, or noise. Optical magnification is simulated, not calibrated. The credits and XP are fictional game values. Opening a case loads its board in the same way as choosing a mission, so unsaved edits on another board are replaced. The Mission board and free bench remain separate and are not connected to the case track.
+
