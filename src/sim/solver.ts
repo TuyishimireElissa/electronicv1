@@ -18,7 +18,7 @@ export class CircuitSimulationError extends Error {
   }
 }
 
-type Mode = 'dc' | 'tran' | 'ac';
+type Mode = 'dc' | 'tran' | 'ac' | 'initial';
 type BranchKind = 'voltage' | 'inductor' | 'capacitor' | 'opamp' | 'logic' | 'dff-q' | 'dff-qbar' | 'timer' | 'sensor' | 'usb';
 
 interface BranchSpec {
@@ -52,6 +52,7 @@ interface System {
   size: number;
   A: number[][];
   b: number[];
+  opampSaturation: boolean;
 }
 
 interface SolvedSystem {
@@ -192,7 +193,7 @@ function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: numb
   const branchIndex = new Map<string, number>();
   branches.forEach((spec, index) => branchIndex.set(`${spec.component.id}:${spec.key}`, nodeIndex.size + index));
   const size = nodeIndex.size + branches.length;
-  const system: System = { circuit, netlist, mode, time, frequency, previous, nodeIndex, branchIndex, branches, size, A: matrix(size), b: zeros(size) };
+  const system: System = { circuit, netlist, mode, time, frequency, previous, nodeIndex, branchIndex, branches, size, A: matrix(size), b: zeros(size), opampSaturation: true };
 
   // A tiny conductance to ground is the usual SPICE gmin stabilization. It
   // makes disconnected nodes solvable while remaining five orders of magnitude
@@ -247,7 +248,9 @@ function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: numb
 
     switch (spec.kind) {
       case 'voltage':
-        setEquation(0, mode === 'ac' && component.type === 'dc-source' ? 0 : waveformValue(component, time, mode));
+        setEquation(0, mode === 'ac' && component.type === 'dc-source'
+          ? 0
+          : mode === 'initial' ? waveformValue(component, 0, 'tran') : waveformValue(component, time, mode));
         break;
       case 'usb':
         setEquation(0, mode === 'ac' || !booleanParam(component, 'enabled', true) ? 0 : numberParam(component, 'voltage', 5));
@@ -256,6 +259,12 @@ function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: numb
         const resistance = Math.max(0, numberParam(component, 'resistance', 0));
         if (mode === 'dc') {
           setEquation(-resistance, 0);
+        } else if (mode === 'initial') {
+          // At t=0 the inductor current is the DC state, while its terminal
+          // voltage is determined by the initial source and surrounding network.
+          const state = previous.inductors[component.id] ?? { v: 0, i: 0 };
+          system.A[branch][branch] = 1;
+          system.b[branch] = state.i;
         } else if (mode === 'tran') {
           const inductance = Math.max(1e-15, numberParam(component, 'inductance', 0.01));
           const dt = previous.x.length ? Math.max(1e-15, time - (previous as PreviousState & { time?: number }).time!) : 1e-6;
@@ -280,6 +289,11 @@ function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: numb
           const h = step / (2 * capacitance);
           const state = previous.capacitors[component.id] ?? { v: 0, i: 0 };
           setEquation(-(esr + h), state.v + h * state.i);
+        } else if (mode === 'initial') {
+          // Fix the internal capacitor voltage, not its terminal voltage when
+          // ESR is present. The initial branch current remains free.
+          const state = previous.capacitors[component.id] ?? { v: 0, i: 0 };
+          setEquation(-esr, state.v);
         } else {
           setEquation(-(esr + 1 / (2 * Math.PI * frequency * capacitance)), 0);
         }
@@ -322,16 +336,27 @@ function diodeCurrent(component: CircuitComponent, voltage: number): number {
   if (booleanParam(component, 'short')) return voltage / 0.001;
   const vf = Math.max(0.05, numberParam(component, 'vf', component.type === 'led' ? 2 : 0.7));
   const rd = Math.max(0.001, numberParam(component, 'rd', component.type === 'led' ? 15 : 5));
-  const thermal = component.type === 'led' ? 0.12 : 0.025;
+  const emission = Math.max(0.1, numberParam(component, 'emissionCoefficient', 1));
+  const referenceThermal = (component.type === 'led' ? 0.12 : 0.025) * emission;
+  const temperatureKelvin = Math.max(1, numberParam(component, 'temperature', 25) + 273.15);
+  const temperatureRatio = temperatureKelvin / 298.15;
+  const thermal = referenceThermal * Math.max(0.1, temperatureRatio);
   const kneeCurrent = 1e-6;
-  const saturation = kneeCurrent / Math.max(1e-12, safeExp(vf / thermal) - 1);
+  const referenceSaturation = Math.max(1e-30, numberParam(component, 'saturationCurrent', kneeCurrent / Math.max(1e-12, safeExp(vf / referenceThermal) - 1)));
+  // A simple bandgap temperature law captures the strong increase of junction
+  // saturation current with temperature. vf remains the 25 °C knee reference.
+  const bandgap = numberParam(component, 'bandgap', component.type === 'led' ? 1.8 : 1.12);
+  const boltzmann = 8.617333262e-5;
+  const temperatureFactor = temperatureRatio ** 3 * safeExp(bandgap / boltzmann * (1 / 298.15 - 1 / temperatureKelvin));
+  const saturation = Math.max(1e-30, referenceSaturation * temperatureFactor);
+  const kneeVoltage = Math.max(0.001, thermal * Math.log(kneeCurrent / saturation + 1));
   if (component.type === 'zener') {
     const vz = Math.max(0.1, numberParam(component, 'vz', 5.1));
     const rz = Math.max(0.001, numberParam(component, 'rz', 8));
     if (voltage < -vz) return -saturation + (voltage + vz) / rz;
   }
-  if (voltage < vf) return saturation * (safeExp(voltage / thermal) - 1);
-  return kneeCurrent + (voltage - vf) / rd;
+  if (voltage < kneeVoltage) return saturation * (safeExp(voltage / thermal) - 1);
+  return kneeCurrent + (voltage - kneeVoltage) / rd;
 }
 
 function terminalCurrents(component: CircuitComponent, voltages: number[]): number[] {
@@ -347,8 +372,12 @@ function terminalCurrents(component: CircuitComponent, voltages: number[]): numb
     const vce = npn ? voltages[0] - voltages[2] : voltages[2] - voltages[0];
     const beta = Math.max(1, numberParam(component, 'beta', 100));
     const saturation = Math.max(0.01, numberParam(component, 'saturation', 0.2));
-    const base = 1e-14 * (safeExp(vbe / 0.025) - 1);
-    const collector = beta * base * (vce <= 0 ? 0 : vce < saturation ? vce / saturation : 1);
+    const temperatureKelvin = Math.max(1, numberParam(component, 'temperature', 25) + 273.15);
+    const thermal = 0.025 * Math.max(0.1, temperatureKelvin / 298.15) * Math.max(0.1, numberParam(component, 'emissionCoefficient', 1));
+    const base = Math.max(1e-30, numberParam(component, 'saturationCurrent', 1e-14)) * (safeExp(vbe / thermal) - 1);
+    const earlyVoltage = Math.max(0, numberParam(component, 'earlyVoltage', 100));
+    const earlyFactor = earlyVoltage > 0 ? 1 + Math.max(0, vce) / earlyVoltage : 1;
+    const collector = beta * base * (vce <= 0 ? 0 : vce < saturation ? vce / saturation : 1) * earlyFactor;
     return npn ? [collector, base, -collector - base] : [-collector, -base, collector + base];
   }
   if (type === 'mosfet-n' || type === 'mosfet-p') {
@@ -361,9 +390,16 @@ function terminalCurrents(component: CircuitComponent, voltages: number[]): numb
     let drain = 0;
     if (vgs > threshold && vds > 0) {
       const overdrive = vgs - threshold;
-      drain = vds < overdrive ? k * (overdrive * vds - 0.5 * vds * vds) : 0.5 * k * overdrive * overdrive;
+      const modulation = numberParam(component, 'channelLengthModulation', 0.01);
+      drain = vds < overdrive
+        ? k * (overdrive * vds - 0.5 * vds * vds)
+        : 0.5 * k * overdrive * overdrive * (1 + Math.max(0, modulation) * vds);
     }
     return nChannel ? [drain, 0, -drain] : [-drain, 0, drain];
+  }
+  if (type === 'opamp') {
+    const bias = Math.max(0, numberParam(component, 'inputBiasCurrent', 0));
+    return [bias, bias, 0, 0, 0];
   }
   if (type === 'relay') {
     const coilResistance = Math.max(0.001, numberParam(component, 'coilResistance', 400));
@@ -416,19 +452,23 @@ function logicOutput(component: CircuitComponent, a: boolean, b: boolean): boole
   }
 }
 
+function opampTarget(system: System, x: number[], component: CircuitComponent): { desired: number; high: number; low: number } {
+  const differential = voltageAtPin(system, x, component, 'IN+') - voltageAtPin(system, x, component, 'IN-') + numberParam(component, 'inputOffsetVoltage', 0);
+  const gain = Math.max(1, numberParam(component, 'gain', 100000));
+  if (!system.opampSaturation) return { desired: gain * differential, high: Number.POSITIVE_INFINITY, low: Number.NEGATIVE_INFINITY };
+  const positiveRail = voltageAtPin(system, x, component, 'V+');
+  const negativeRail = voltageAtPin(system, x, component, 'V-');
+  const headroom = Math.max(0, numberParam(component, 'railHeadroom', 1.5));
+  let high = positiveRail - headroom;
+  let low = negativeRail + headroom;
+  if (high <= low) { high = 15; low = -15; }
+  return { desired: Math.max(low, Math.min(high, gain * differential)), high, low };
+}
+
 function branchEquation(system: System, x: number[], spec: BranchSpec): number {
   const component = spec.component;
   if (spec.kind === 'opamp') {
-    const output = voltageAtPin(system, x, component, 'OUT');
-    const differential = voltageAtPin(system, x, component, 'IN+') - voltageAtPin(system, x, component, 'IN-');
-    const gain = Math.max(1, numberParam(component, 'gain', 100000));
-    const positiveRail = voltageAtPin(system, x, component, 'V+');
-    const negativeRail = voltageAtPin(system, x, component, 'V-');
-    let high = positiveRail - 1.5;
-    let low = negativeRail + 1.5;
-    if (high <= low) { high = 15; low = -15; }
-    const desired = Math.max(low, Math.min(high, gain * differential));
-    return output - desired;
+    return voltageAtPin(system, x, component, 'OUT') - opampTarget(system, x, component).desired;
   }
   if (spec.kind === 'logic') {
     const definition = getComponentDefinition(component.type);
@@ -447,7 +487,7 @@ function evaluate(system: System, x: number[]): { F: number[]; J: number[][] } {
   const J = system.A.map((row) => [...row]);
 
   for (const component of system.circuit.components) {
-    if (!['diode', 'led', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'relay', 'motor'].includes(component.type)) continue;
+    if (!['diode', 'led', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'relay', 'motor', 'opamp'].includes(component.type)) continue;
     const definition = getComponentDefinition(component.type);
     const voltages = pinVoltages(system, x, component);
     const currents = terminalCurrents(component, voltages);
@@ -529,8 +569,23 @@ function norm(values: number[]): number {
   return values.reduce((maximum, value) => Math.max(maximum, Math.abs(Number.isFinite(value) ? value : Number.MAX_VALUE)), 0);
 }
 
+function seedSystem(system: System): number[] {
+  const x = zeros(system.size);
+  for (const component of system.circuit.components) {
+    if (!['dc-source', 'ac-source', 'pulse-source'].includes(component.type)) continue;
+    const value = waveformValue(component, 0, 'dc');
+    const plus = netOf(system, ref(component, '+'));
+    const minus = netOf(system, ref(component, '-'));
+    const plusIndex = plus ? system.nodeIndex.get(plus) : undefined;
+    const minusIndex = minus ? system.nodeIndex.get(minus) : undefined;
+    if (plusIndex !== undefined) x[plusIndex] = value;
+    if (minusIndex !== undefined) x[minusIndex] = 0;
+  }
+  return x;
+}
+
 function solveSystem(system: System, initial?: number[]): number[] {
-  let x = initial && initial.length === system.size ? [...initial] : zeros(system.size);
+  let x = initial && initial.length === system.size ? [...initial] : seedSystem(system);
   let previousNorm = Number.POSITIVE_INFINITY;
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
     const { F, J } = evaluate(system, x);
@@ -540,7 +595,7 @@ function solveSystem(system: System, initial?: number[]): number[] {
     try { delta = solveLinear(J, F.map((value) => -value)); }
     catch (error) { throw error instanceof CircuitSimulationError ? error : new CircuitSimulationError('The circuit could not be solved.'); }
     const nodeDelta = Math.max(0, ...delta.slice(0, system.nodeIndex.size).map(Math.abs));
-    const damping = nodeDelta > 2 ? 2 / nodeDelta : 1;
+    const damping = !system.opampSaturation ? 1 : nodeDelta > 2 ? 2 / nodeDelta : 1;
     let scale = damping;
     // Backtracking prevents exponential diode models from jumping across the
     // entire solution basin on the first iteration.
@@ -585,7 +640,13 @@ function pointFromSolution(solved: SolvedSystem): OperatingPoint {
     } else if (component.type === 'capacitor' && system.mode === 'dc') {
       componentCurrents[component.id] = [0, 0];
     } else if (ownBranches.length > 0) {
-      componentCurrents[component.id] = definition.pins.map((pin) => pin.name === ownBranches[0].plus.pin ? x[system.branchIndex.get(`${component.id}:${ownBranches[0].key}`)!] : 0);
+      const currents = definition.pins.map((pin) => pin.name === ownBranches[0].plus.pin ? x[system.branchIndex.get(`${component.id}:${ownBranches[0].key}`)!] : 0);
+      if (component.type === 'opamp') {
+        const bias = Math.max(0, numberParam(component, 'inputBiasCurrent', 0));
+        currents[0] = bias;
+        currents[1] = bias;
+      }
+      componentCurrents[component.id] = currents;
     } else {
       const resistance = resistanceOf(component);
       const voltage = (definition.pins[0] && definition.pins[1]) ? (nodeVoltages[system.netlist.pinNets[pinKey(ref(component, definition.pins[0].name))]] ?? 0) - (nodeVoltages[system.netlist.pinNets[pinKey(ref(component, definition.pins[1].name))]] ?? 0) : 0;
@@ -599,7 +660,25 @@ function pointFromSolution(solved: SolvedSystem): OperatingPoint {
 function solveDC(circuit: Circuit, netlist: Netlist): SolvedSystem {
   const previous = makePrevious(circuit, netlist);
   const system = createSystem(circuit, netlist, 'dc', 0, previous);
-  const x = solveSystem(system);
+  const hasOpamp = circuit.components.some((component) => component.type === 'opamp');
+  let x: number[];
+  if (hasOpamp) {
+    // Solve the linear feedback network first. Hard rail clamping otherwise
+    // has zero derivative and can trap Newton iteration at a poor initial guess.
+    const linearSystem: System = { ...system, opampSaturation: false };
+    x = solveSystem(linearSystem);
+    const targets = circuit.components.filter((component) => component.type === 'opamp').map((component) => ({ component, desired: opampTarget(system, x, component).desired }));
+    // Discard only extreme continuation artifacts (especially floating
+    // feedback nodes); preserve ordinary linear feedback node voltages.
+    const seeded = seedSystem(system);
+    x = x.map((value, index) => !Number.isFinite(value) || Math.abs(value) > 1000 ? seeded[index] ?? 0 : value);
+    for (const { component, desired } of targets) {
+      const outputNet = netlist.pinNets[pinKey(ref(component, 'OUT'))];
+      const outputIndex = outputNet ? system.nodeIndex.get(outputNet) : undefined;
+      if (outputIndex !== undefined) x[outputIndex] = desired;
+    }
+  } else x = solveSystem(system);
+  x = solveSystem(system, x);
   const solved = { system, x, point: undefined as unknown as OperatingPoint };
   solved.point = pointFromSolution(solved);
   return solved;
@@ -633,6 +712,36 @@ function initialStateFromDC(circuit: Circuit, netlist: Netlist, solved: SolvedSy
     if (component.type === 'inductor') previous.inductors[component.id] = { v: 0, i: solved.point.branchCurrents[component.id] ?? 0 };
   }
   return previous;
+}
+
+function initialTransientState(circuit: Circuit, netlist: Netlist, dc: SolvedSystem): { previous: PreviousState & { dt?: number; time?: number }; solved: SolvedSystem } {
+  const previous = initialStateFromDC(circuit, netlist, dc);
+  const system = createSystem(circuit, netlist, 'initial', 0, previous);
+  // DC and transient systems have different branch counts when capacitors are
+  // present. Seed node voltages and any shared branch currents by identity,
+  // rather than treating the shorter DC vector as a transient vector.
+  const initial = zeros(system.size);
+  for (const [net, index] of system.nodeIndex) {
+    initial[index] = dc.point.nodes.find((node) => node.id === net)?.voltage ?? 0;
+  }
+  for (const spec of system.branches) {
+    const key = `${spec.component.id}:${spec.key}`;
+    const oldIndex = dc.system.branchIndex.get(key);
+    const newIndex = system.branchIndex.get(key);
+    if (oldIndex !== undefined && newIndex !== undefined) initial[newIndex] = dc.x[oldIndex] ?? 0;
+  }
+  const x = solveSystem(system, initial);
+  const solved = { system, x, point: undefined as unknown as OperatingPoint };
+  solved.point = pointFromSolution(solved);
+  const state = stateFromSolution(solved, 0) as PreviousState & { dt?: number; time?: number };
+  state.digitalStates = { ...previous.digitalStates };
+  // Keep the DC clock sample as the digital edge-history baseline. This
+  // preserves the established behavior where a clock that starts high at the
+  // first transient sample produces its first rising edge. Analog dynamic
+  // states above still come from the consistent initial transient solve.
+  state.nodeVoltages = Object.fromEntries(dc.point.nodes.map((node) => [node.id, node.voltage]));
+  state.time = 0;
+  return { previous: state, solved };
 }
 
 function signalNames(circuit: Circuit, netlist: Netlist): string[] {
@@ -701,13 +810,14 @@ function runTransient(circuit: Circuit, netlist: Netlist, dc: SolvedSystem, opti
   const step = Math.max(duration / maxPoints, Math.min(requestedStep, duration));
   const count = Math.max(1, Math.ceil(duration / step));
   const actualStep = duration / count;
-  let previous = initialStateFromDC(circuit, netlist, dc) as PreviousState & { dt?: number; time?: number };
+  const initial = initialTransientState(circuit, netlist, dc);
+  let previous = initial.previous;
   previous.dt = actualStep;
   previous.time = 0;
   const times = [0];
   const signals: Record<string, number[]> = Object.fromEntries(signalNames(circuit, netlist).map((name) => [name, []]));
-  captureSignals(dc.system, dc.x, dc.point, signals);
-  let last = dc;
+  captureSignals(initial.solved.system, initial.solved.x, initial.solved.point, signals);
+  let last = initial.solved;
   const diagnostics: Diagnostic[] = [];
   for (let index = 1; index <= count; index += 1) {
     const time = index * actualStep;
@@ -926,10 +1036,25 @@ function solveAcFrequency(circuit: Circuit, netlist: Netlist, point: OperatingPo
       }
       case 'opamp': {
         const gain = Math.max(1, numberParam(component, 'gain', 100000));
-        equationPin(spec, branch, 'OUT', cx(1));
-        equationPin(spec, branch, 'IN+', cx(-gain));
-        equationPin(spec, branch, 'IN-', cx(gain));
-        b[branch] = cx(0);
+        const dcDifferential = acPinVoltage(point, netlist, component, 'IN+') - acPinVoltage(point, netlist, component, 'IN-') + numberParam(component, 'inputOffsetVoltage', 0);
+        const positiveRail = acPinVoltage(point, netlist, component, 'V+');
+        const negativeRail = acPinVoltage(point, netlist, component, 'V-');
+        const headroom = Math.max(0, numberParam(component, 'railHeadroom', 1.5));
+        let high = positiveRail - headroom;
+        let low = negativeRail + headroom;
+        if (high <= low) { high = 15; low = -15; }
+        const desired = Math.max(low, Math.min(high, gain * dcDifferential));
+        const saturated = desired <= low + 1e-6 || desired >= high - 1e-6;
+        if (saturated) {
+          // A saturated ideal op-amp has no small-signal output response until
+          // its input crosses back out of saturation.
+          setVoltageEquation(cx(0));
+        } else {
+          equationPin(spec, branch, 'OUT', cx(1));
+          equationPin(spec, branch, 'IN+', cx(-gain));
+          equationPin(spec, branch, 'IN-', cx(gain));
+          b[branch] = cx(0);
+        }
         break;
       }
       case 'logic': case 'dff-q': case 'dff-qbar': case 'timer': case 'sensor':

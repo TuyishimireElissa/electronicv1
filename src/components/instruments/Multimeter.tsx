@@ -4,6 +4,7 @@ import { buildNetlist } from '../../sim/circuit';
 import { formatEngineering } from '../../sim/circuit';
 import { measureCurrent, measureDiode, measureResistance, measureVoltage, parseProbe, probeKey, probeLabel, probeOptions } from '../../sim/measurements';
 import type { MeasurementResult, Probe, SimulationResult } from '../../sim/types';
+import { estimateMeterUncertainty } from '../../sim/uncertainty';
 import { Icon } from '../Icon';
 import { Badge, Button, Field } from '../ui';
 
@@ -50,6 +51,7 @@ export function Multimeter({ compact = false, result }: { compact?: boolean; res
   }, [circuit, simulation, probeA, probeB, mode]);
   const displayReading = held && heldReading ? heldReading : reading;
   const range = ranges[mode][Math.min(rangeIndex, ranges[mode].length - 1)];
+  const uncertainty = estimateMeterUncertainty(displayReading, range);
   const overload = Number.isFinite(displayReading.value) && Math.abs(displayReading.value) > range;
   const continuity = mode === 'continuity' && Number.isFinite(displayReading.value) && displayReading.value < 50;
   useEffect(() => {
@@ -77,8 +79,9 @@ export function Multimeter({ compact = false, result }: { compact?: boolean; res
     <div className="probe-row"><Field label="Probe A"><select value={probeA ? probeKey(probeA) : ''} onChange={(event) => selectProbe('A', event.target.value)}><option value="">Select terminal</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><button className={`probe-pick ${probeTarget === 'A' ? 'active' : ''}`} onClick={() => setProbeTarget(probeTarget === 'A' ? null : 'A')} title="Click a canvas terminal">A<Icon name="cursor" size={13} /></button><Field label="Probe B"><select value={probeB ? probeKey(probeB) : ''} onChange={(event) => selectProbe('B', event.target.value)}><option value="">Select terminal</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><button className={`probe-pick ${probeTarget === 'B' ? 'active' : ''}`} onClick={() => setProbeTarget(probeTarget === 'B' ? null : 'B')} title="Click a canvas terminal">B<Icon name="cursor" size={13} /></button></div>
     <div className="probe-caption"><span>{probeA ? probeLabel(circuit, probeA) : 'Probe A not connected'}</span><span>{probeB ? probeLabel(circuit, probeB) : 'Probe B not connected'}</span></div>
     <div className={`meter-display ${overload ? 'overload' : ''}`}><div className="meter-display-top"><span>{modes.find((item) => item.id === mode)?.label}</span><span>{held ? 'HOLD' : 'AUTO'}</span></div><div className="meter-reading"><strong>{displayValue}</strong><span>{unit}</span></div><div className="meter-display-bottom"><span>Range {range === 2000000 ? '2 MΩ' : formatEngineering(range, unit)}</span><span>{simulation ? 'LIVE' : 'NO DATA'}</span></div></div>
+    {!compact && Number.isFinite(uncertainty.expandedUncertainty) && <div className="meter-uncertainty">Estimated expanded uncertainty (k=2): ±{formatEngineering(uncertainty.expandedUncertainty, unit)} <span>educational estimate</span></div>}
     <div className="instrument-controls"><Field label="Range"><select value={rangeIndex} onChange={(event) => setRangeIndex(Number(event.target.value))}>{ranges[mode].map((value, index) => <option key={value} value={index}>{formatEngineering(value, unit)}</option>)}</select></Field><Button size="small" variant="subtle" icon={held ? 'play' : 'pause'} onClick={hold}>{held ? 'Release' : 'Hold'}</Button><Button size="small" variant="ghost" onClick={() => { setHeld(false); setHeldReading(null); notify('Meter hold and warnings cleared.', 'info'); }}>Clear</Button></div>
     {(overload || displayReading.warning || continuity) && <div className={`measurement-note ${overload ? 'warning' : continuity ? 'success' : ''}`}><Icon name={overload ? 'warning' : continuity ? 'check' : 'info'} size={15} /><span>{overload ? `Overload: reading exceeds the ${formatEngineering(range, unit)} range.` : continuity ? 'Continuity detected: resistance is below 50 Ω.' : displayReading.warning}</span></div>}
-    {!compact && <p className="instrument-footnote">Voltage probes are ideal (infinite impedance). Current mode inserts a 10 mΩ shunt in a copied circuit; resistance and diode modes disable sources only in that copy.</p>}
+    {!compact && <p className="instrument-footnote">Voltage probes are ideal (infinite impedance). Current mode inserts a 10 mΩ shunt in a copied circuit; resistance and diode modes disable sources only in that copy. The k=2 uncertainty is an educational estimate using 0.05% of reading + 0.02% of range and display resolution; it is not a manufacturer specification.</p>}
   </div>;
 }

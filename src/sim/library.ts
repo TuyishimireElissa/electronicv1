@@ -11,46 +11,46 @@ const transistorPins = () => [pin('C', 'C', 0, -42), pin('B', 'B', -42, 0), pin(
 const mosfetPins = () => [pin('D', 'D', 0, -42), pin('G', 'G', -42, 0), pin('S', 'S', 0, 42)];
 const logicPins = () => [pin('A', 'A', -42, -15), pin('B', 'B', -42, 15), pin('Y', 'Y', 42, 0)];
 
-const resistorParams: ParameterDefinition[] = [num('resistance', 'Resistance', 'Ω', 0.001, 1e9, 1)];
-const capacitorParams: ParameterDefinition[] = [num('capacitance', 'Capacitance', 'F', 1e-15, 1, 1e-6), num('esr', 'Equivalent series resistance', 'Ω', 0, 1e6, 0.1)];
-const inductorParams: ParameterDefinition[] = [num('inductance', 'Inductance', 'H', 1e-12, 100, 1e-3), num('resistance', 'Winding resistance', 'Ω', 0, 1e6, 0.1)];
-const diodeParams: ParameterDefinition[] = [num('vf', 'Forward knee voltage', 'V', 0.1, 5, 0.1), num('rd', 'Dynamic resistance', 'Ω', 0.01, 1000, 1)];
+const resistorParams: ParameterDefinition[] = [num('resistance', 'Resistance', 'Ω', 0.001, 1e9, 1), num('tolerance', 'Tolerance', '%', 0, 100, 1)];
+const capacitorParams: ParameterDefinition[] = [num('capacitance', 'Capacitance', 'F', 1e-15, 1, 1e-6), num('esr', 'Equivalent series resistance', 'Ω', 0, 1e6, 0.1), num('tolerance', 'Tolerance', '%', 0, 100, 1)];
+const inductorParams: ParameterDefinition[] = [num('inductance', 'Inductance', 'H', 1e-12, 100, 1e-3), num('resistance', 'Winding resistance', 'Ω', 0, 1e6, 0.1), num('tolerance', 'Tolerance', '%', 0, 100, 1)];
+const diodeParams: ParameterDefinition[] = [num('vf', 'Forward knee voltage', 'V', 0.1, 5, 0.1), num('rd', 'Dynamic resistance', 'Ω', 0.01, 1000, 1), num('temperature', 'Junction temperature', '°C', -40, 150, 1)];
 
 export const COMPONENT_LIBRARY: ComponentDefinition[] = [
   {
     type: 'resistor', name: 'Resistor', category: 'Passives', symbol: 'resistor', pins: twoPins(),
     description: 'Limits current and sets voltage division.',
-    defaults: { resistance: 1000 }, parameters: resistorParams,
+    defaults: { resistance: 1000, tolerance: 5 }, parameters: resistorParams,
     model: 'Linear ohmic resistor; optional open/short fault flags are applied by the repair workshop.',
   },
   {
     type: 'capacitor', name: 'Capacitor', category: 'Passives', symbol: 'capacitor', pins: twoPins(),
     description: 'Stores energy in an electric field; blocks DC.',
-    defaults: { capacitance: 1e-6, esr: 0.1 }, parameters: capacitorParams,
+    defaults: { capacitance: 1e-6, esr: 0.1, tolerance: 10 }, parameters: capacitorParams,
     model: 'Trapezoidal transient companion model with optional ESR; open circuit at DC operating point.',
   },
   {
     type: 'inductor', name: 'Inductor', category: 'Passives', symbol: 'inductor', pins: twoPins(),
     description: 'Stores energy in a magnetic field; opposes current changes.',
-    defaults: { inductance: 0.01, resistance: 0.2 }, parameters: inductorParams,
+    defaults: { inductance: 0.01, resistance: 0.2, tolerance: 10 }, parameters: inductorParams,
     model: 'Trapezoidal inductor branch model with winding resistance.',
   },
   {
     type: 'led', name: 'LED', category: 'Diodes', symbol: 'led', pins: twoPins(),
     description: 'Light-emitting diode with a forward voltage knee.',
-    defaults: { vf: 2, rd: 15 }, parameters: diodeParams,
+    defaults: { vf: 2, rd: 15, temperature: 25 }, parameters: diodeParams,
     model: 'Idealized soft-knee LED model; not a manufacturer-specific optical model.',
   },
   {
     type: 'diode', name: 'Silicon diode', category: 'Diodes', symbol: 'diode', pins: twoPins(),
     description: 'One-way conduction with a silicon forward knee.',
-    defaults: { vf: 0.7, rd: 5 }, parameters: diodeParams,
+    defaults: { vf: 0.7, rd: 5, temperature: 25 }, parameters: diodeParams,
     model: 'Soft-knee junction model with reverse saturation and dynamic resistance.',
   },
   {
     type: 'zener', name: 'Zener diode', category: 'Diodes', symbol: 'zener', pins: twoPins(),
     description: 'Regulates voltage in reverse breakdown.',
-    defaults: { vf: 0.7, rd: 5, vz: 5.1, rz: 8 }, parameters: [...diodeParams, num('vz', 'Zener voltage', 'V', 0.1, 100, 0.1), num('rz', 'Breakdown resistance', 'Ω', 0.01, 1000, 1)],
+    defaults: { vf: 0.7, rd: 5, vz: 5.1, rz: 8, temperature: 25 }, parameters: [...diodeParams, num('vz', 'Zener voltage', 'V', 0.1, 100, 0.1), num('rz', 'Breakdown resistance', 'Ω', 0.01, 1000, 1)],
     model: 'Soft-knee forward model plus piecewise reverse breakdown; idealized, not a vendor model.',
   },
   {
@@ -98,32 +98,32 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
   {
     type: 'bjt-npn', name: 'NPN transistor', category: 'Semiconductors', symbol: 'bjt-npn', pins: transistorPins(),
     description: 'NPN bipolar junction transistor switch or amplifier.',
-    defaults: { beta: 100, saturation: 0.2 }, parameters: [num('beta', 'DC current gain', 'β', 1, 1000, 1), num('saturation', 'Saturation voltage', 'V', 0.05, 1, 0.01)],
-    model: 'Simplified Ebers–Moll-style forward active model with beta and saturation knee; not a vendor BSIM model.',
+    defaults: { beta: 100, saturation: 0.2, earlyVoltage: 100, temperature: 25 }, parameters: [num('beta', 'DC current gain', 'β', 1, 1000, 1), num('saturation', 'Saturation voltage', 'V', 0.05, 1, 0.01), num('earlyVoltage', 'Early voltage', 'V', 0, 10000, 10), num('temperature', 'Junction temperature', '°C', -40, 150, 1)],
+    model: 'Temperature-dependent forward-active BJT with beta, saturation knee, and Early-effect output conductance; reverse junction and charge-storage effects are not modeled.',
   },
   {
     type: 'bjt-pnp', name: 'PNP transistor', category: 'Semiconductors', symbol: 'bjt-pnp', pins: transistorPins(),
     description: 'PNP bipolar junction transistor.',
-    defaults: { beta: 100, saturation: 0.2 }, parameters: [num('beta', 'DC current gain', 'β', 1, 1000, 1), num('saturation', 'Saturation voltage', 'V', 0.05, 1, 0.01)],
-    model: 'Complementary simplified forward-active BJT model.',
+    defaults: { beta: 100, saturation: 0.2, earlyVoltage: 100, temperature: 25 }, parameters: [num('beta', 'DC current gain', 'β', 1, 1000, 1), num('saturation', 'Saturation voltage', 'V', 0.05, 1, 0.01), num('earlyVoltage', 'Early voltage', 'V', 0, 10000, 10), num('temperature', 'Junction temperature', '°C', -40, 150, 1)],
+    model: 'Complementary temperature-dependent forward-active BJT with Early effect; reverse junction and charge-storage effects are not modeled.',
   },
   {
     type: 'mosfet-n', name: 'N-channel MOSFET', category: 'Semiconductors', symbol: 'mosfet-n', pins: mosfetPins(),
     description: 'N-channel enhancement MOSFET.',
-    defaults: { threshold: 2, transconductance: 0.02 }, parameters: [num('threshold', 'Threshold voltage', 'V', 0.1, 10, 0.1), num('transconductance', 'Transconductance', 'A/V²', 0.0001, 10, 0.001)],
-    model: 'Long-channel square-law MOSFET approximation with linear and saturation regions.',
+    defaults: { threshold: 2, transconductance: 0.02, channelLengthModulation: 0.01 }, parameters: [num('threshold', 'Threshold voltage', 'V', 0.1, 10, 0.1), num('transconductance', 'Transconductance', 'A/V²', 0.0001, 10, 0.001), num('channelLengthModulation', 'Channel-length modulation', '1/V', 0, 1, 0.001)],
+    model: 'Long-channel square-law MOSFET with linear/saturation regions and optional channel-length modulation; no mobility temperature or body-diode model.',
   },
   {
     type: 'mosfet-p', name: 'P-channel MOSFET', category: 'Semiconductors', symbol: 'mosfet-p', pins: mosfetPins(),
     description: 'P-channel enhancement MOSFET.',
-    defaults: { threshold: 2, transconductance: 0.02 }, parameters: [num('threshold', 'Threshold voltage', 'V', 0.1, 10, 0.1), num('transconductance', 'Transconductance', 'A/V²', 0.0001, 10, 0.001)],
-    model: 'Complementary square-law MOSFET approximation.',
+    defaults: { threshold: 2, transconductance: 0.02, channelLengthModulation: 0.01 }, parameters: [num('threshold', 'Threshold voltage', 'V', 0.1, 10, 0.1), num('transconductance', 'Transconductance', 'A/V²', 0.0001, 10, 0.001), num('channelLengthModulation', 'Channel-length modulation', '1/V', 0, 1, 0.001)],
+    model: 'Complementary square-law MOSFET with optional channel-length modulation; no mobility temperature or body-diode model.',
   },
   {
     type: 'opamp', name: 'Operational amplifier', category: 'Integrated circuits', symbol: 'opamp', pins: [pin('IN+', '+', -42, -20), pin('IN-', '−', -42, 20), pin('OUT', 'OUT', 42, 0), pin('V+', 'V+', 0, -42), pin('V-', 'V−', 0, 42)],
     description: 'Ideal high-gain amplifier with supply-rail saturation.',
-    defaults: { gain: 100000 }, parameters: [num('gain', 'Open-loop gain', 'V/V', 1, 1e8, 1000)],
-    model: 'Ideal differential-input, voltage-controlled output with rail saturation; input bias and bandwidth are not modeled.',
+    defaults: { gain: 100000, inputOffsetVoltage: 0, inputBiasCurrent: 0, railHeadroom: 1.5 }, parameters: [num('gain', 'Open-loop gain', 'V/V', 1, 1e8, 1000), num('inputOffsetVoltage', 'Input offset voltage', 'V', -1, 1, 0.001), num('inputBiasCurrent', 'Input bias current', 'A', 0, 0.001, 0.000001), num('railHeadroom', 'Rail headroom', 'V', 0, 5, 0.1)],
+    model: 'High-gain differential amplifier with input offset/bias, adjustable rail headroom, and saturation; bandwidth, slew rate, and output current limits are not modeled.',
   },
   {
     type: 'relay', name: 'Relay', category: 'Controls', symbol: 'relay', pins: [pin('COIL+', 'COIL+', -42, -25), pin('COIL-', 'COIL−', -42, 25), pin('CONTACT1', 'CONTACT 1', 42, -25), pin('CONTACT2', 'CONTACT 2', 42, 25)],

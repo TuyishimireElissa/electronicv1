@@ -3,6 +3,7 @@ import { useLab } from '../state/LabContext';
 import { getComponentDefinition, makeComponent, nextRefdes } from '../sim/library';
 import { formatEngineering, parseEngineering } from '../sim/circuit';
 import { getComponentCurrent, getComponentVoltage } from '../sim/solver';
+import { componentToleranceRange } from '../sim/uncertainty';
 import type { ComponentParams, ParamValue } from '../sim/types';
 import { Icon } from './Icon';
 import { Badge, Button, IconButton, Panel } from './ui';
@@ -42,6 +43,8 @@ export function Inspector() {
   const voltage = simulation ? getComponentVoltage(simulation, circuit, component.id) : NaN;
   const current = simulation ? getComponentCurrent(simulation, component.id) : NaN;
   const power = Number.isFinite(voltage) && Number.isFinite(current) ? Math.abs(voltage * current) : NaN;
+  const toleranceParameter = component.type === 'resistor' ? 'resistance' : component.type === 'capacitor' ? 'capacitance' : component.type === 'inductor' ? 'inductance' : '';
+  const tolerance = toleranceParameter ? componentToleranceRange(component, toleranceParameter) : null;
 
   return <aside className="inspector">
     <div className="inspector-component-header"><div><span className="eyebrow">SELECTED COMPONENT</span><h2>{component.refdes}<span>{definition.name}</span></h2></div><IconButton icon="close" label="Deselect component" onClick={() => selectComponent(null)} /></div>
@@ -53,6 +56,7 @@ export function Inspector() {
         const invalid = parameter.kind === 'number' && (!Number.isFinite(numeric) || (parameter.min !== undefined && numeric < parameter.min) || (parameter.max !== undefined && numeric > parameter.max));
         return <label className={`parameter-row ${invalid ? 'invalid' : ''}`} key={parameter.key}><span>{parameter.label}{parameter.unit && <small>{parameter.unit}</small>}</span>{parameter.kind === 'boolean' ? <input type="checkbox" checked={Boolean(value)} onChange={(event) => updateParam(parameter.key, event.target.checked)} /> : parameter.kind === 'select' ? <select value={String(value)} onChange={(event) => updateParam(parameter.key, event.target.value)}>{parameter.options?.map((option) => <option key={String(option.value)} value={String(option.value)}>{option.label}</option>)}</select> : <input type="text" inputMode="decimal" value={String(value ?? '')} onChange={(event) => updateParam(parameter.key, event.target.value)} aria-label={parameter.label} />}{invalid && <em>Check value</em>}</label>;
       }) : <p className="muted">This component has no editable parameters.</p>}</div>
+      {tolerance && Number.isFinite(tolerance.nominal) && <div className="tolerance-note"><Icon name="info" size={14} /><span>Nominal {formatEngineering(tolerance.nominal, toleranceParameter === 'resistance' ? 'Ω' : toleranceParameter === 'capacitance' ? 'F' : 'H')} · ±{component.params.tolerance ?? 0}% tolerance<br /><strong>Allowed range: {formatEngineering(tolerance.minimum, toleranceParameter === 'resistance' ? 'Ω' : toleranceParameter === 'capacitance' ? 'F' : 'H')} to {formatEngineering(tolerance.maximum, toleranceParameter === 'resistance' ? 'Ω' : toleranceParameter === 'capacitance' ? 'F' : 'H')}</strong></span></div>}
       {component.params.open === true && <div className="inline-warning"><Icon name="warning" size={14} /> Open fault flag is active.</div>}
     </Panel>
     <Panel title="Operating point" subtitle="Calculated from the current netlist">

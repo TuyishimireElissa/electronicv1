@@ -38,6 +38,14 @@ export function applyFault(input: Circuit, fault: FaultSpec): Circuit {
   return circuit;
 }
 
+export function applyFaults(input: Circuit, faults: FaultSpec[]): Circuit {
+  return faults.reduce((circuit, fault) => applyFault(circuit, fault), cloneCircuit(input));
+}
+
+export function missionFaults(mission: RepairMission): FaultSpec[] {
+  return [mission.fault, ...(mission.additionalFaults ?? [])];
+}
+
 function parameterMatches(actual: unknown, expected: unknown): boolean {
   if (typeof actual === 'boolean' || typeof expected === 'boolean') return actual === expected;
   const actualNumber = parseEngineering(actual);
@@ -49,8 +57,7 @@ function parameterMatches(actual: unknown, expected: unknown): boolean {
   return String(actual) === String(expected);
 }
 
-export function isFaultActive(mission: RepairMission, circuit: Circuit): boolean {
-  const fault = mission.fault;
+function isSingleFaultActive(mission: RepairMission, circuit: Circuit, fault: FaultSpec): boolean {
   const healthyComponent = mission.healthyCircuit.components.find((component) => component.id === fault.componentId);
   const component = circuit.components.find((candidate) => candidate.id === fault.componentId);
   if (fault.kind === 'broken-joint') return !circuit.wires.some((wire) => wire.id === fault.wireId);
@@ -64,6 +71,18 @@ export function isFaultActive(mission: RepairMission, circuit: Circuit): boolean
     case 'faulty-switch': return component.params.closed !== healthyComponent.params.closed;
     default: return false;
   }
+}
+
+export function faultKey(fault: FaultSpec): string {
+  return fault.kind === 'broken-joint' && fault.wireId ? `wire:${fault.wireId}` : `component:${fault.componentId ?? 'unknown'}`;
+}
+
+export function activeFaults(mission: RepairMission, circuit: Circuit): FaultSpec[] {
+  return missionFaults(mission).filter((fault) => isSingleFaultActive(mission, circuit, fault));
+}
+
+export function isFaultActive(mission: RepairMission, circuit: Circuit): boolean {
+  return activeFaults(mission, circuit).length > 0;
 }
 
 function verificationValue(result: SimulationResult, circuit: Circuit, mission: RepairMission, transient = false): number {
@@ -81,6 +100,8 @@ function verificationValue(result: SimulationResult, circuit: Circuit, mission: 
 export interface RepairVerification {
   passed: boolean;
   faultActive: boolean;
+  totalFaults: number;
+  remainingFaults: number;
   expected: number;
   actual: number;
   /** Measurement produced by the catalog's known-good reference circuit. */
@@ -90,7 +111,9 @@ export interface RepairVerification {
 }
 
 export function verifyMission(mission: RepairMission, circuit: Circuit): RepairVerification {
-  const faultActive = isFaultActive(mission, circuit);
+  const totalFaults = missionFaults(mission).length;
+  const remainingFaults = missionFaults(mission).filter((fault) => isSingleFaultActive(mission, circuit, fault)).length;
+  const faultActive = remainingFaults > 0;
   try {
     const needsTransient = mission.verification.quantity === 'frequency';
     const options = needsTransient ? { analysis: 'tran' as const, duration: 0.02, maxPoints: 500 } : { analysis: 'dc' as const };
@@ -106,11 +129,20 @@ export function verifyMission(mission: RepairMission, circuit: Circuit): RepairV
     let message: string;
     if (!referenceMatches) message = `The known-good reference does not match its declared target: expected ${expected} ${mission.verification.unit}, reference measured ${Number.isFinite(referenceActual) ? referenceActual.toFixed(4) : '—'} ${mission.verification.unit}. Check the circuit model or mission data.`;
     else if (passed) message = 'Repair verified: the fault is cleared and the measurement matches the declared known-good target.';
-    else if (faultActive) message = 'The injected fault is still present. Continue diagnosing or repair the connection.';
+    else if (faultActive) message = `${remainingFaults} of ${totalFaults} injected fault${totalFaults === 1 ? '' : 's'} remain. Continue diagnosing or repair the connection.`;
     else if (!matches) message = `Measurement mismatch: expected ${expected.toFixed(4)} ${mission.verification.unit}, measured ${Number.isFinite(actual) ? actual.toFixed(4) : '—'} ${mission.verification.unit}.`;
     else message = 'The circuit could not be verified. Check connections and component values.';
-    return { passed, faultActive, expected, actual, referenceActual, referenceMatches, message };
+    return { passed, faultActive, totalFaults, remainingFaults, expected, actual, referenceActual, referenceMatches, message };
   } catch (error) {
-    return { passed: false, faultActive, expected: NaN, actual: NaN, referenceActual: NaN, referenceMatches: false, message: error instanceof Error ? error.message : 'Repair verification failed.' };
+    return { passed: false, faultActive, totalFaults, remainingFaults, expected: NaN, actual: NaN, referenceActual: NaN, referenceMatches: false, message: error instanceof Error ? error.message : 'Repair verification failed.' };
   }
+}
+
+/** Build a fresh faulty board from a mission's healthy reference and fault pool. */
+export function randomizeMissionFault(mission: RepairMission, random: () => number = Math.random): RepairMission {
+  const variants = [mission.fault, ...(mission.faultVariants ?? [])];
+  const index = Math.min(variants.length - 1, Math.max(0, Math.floor(random() * variants.length)));
+  const fault = variants[index];
+  const next = { ...mission, fault };
+  return { ...next, circuit: applyFaults(mission.healthyCircuit, missionFaults(next)) };
 }

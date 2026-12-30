@@ -5,6 +5,7 @@ import { Multimeter } from './instruments/Multimeter';
 import { Oscilloscope } from './instruments/Oscilloscope';
 import { BenchPowerSupply, FunctionGenerator } from './instruments/Sources';
 import { ComponentTester, FrequencyCounter, LcrMeter, LogicAnalyzer, ThermalCamera } from './instruments/AdditionalInstruments';
+import { FrequencyResponse } from './instruments/FrequencyResponse';
 
 const tabs: { id: string; label: string; short: string; icon: IconName }[] = [
   { id: 'multimeter', label: 'Multimeter', short: 'DMM', icon: 'meter' },
@@ -16,6 +17,7 @@ const tabs: { id: string; label: string; short: string; icon: IconName }[] = [
   { id: 'counter', label: 'Frequency counter', short: 'FREQ', icon: 'counter' },
   { id: 'thermal', label: 'Thermal camera', short: 'THERMAL', icon: 'thermal' },
   { id: 'tester', label: 'Component tester', short: 'TEST', icon: 'tester' },
+  { id: 'bode', label: 'Bode plot', short: 'BODE', icon: 'scope' },
 ];
 
 export function InstrumentDock({ full = false }: { full?: boolean }) {
@@ -44,6 +46,7 @@ export function InstrumentDock({ full = false }: { full?: boolean }) {
       {active.id === 'counter' && <FrequencyCounter />}
       {active.id === 'thermal' && <ThermalCamera />}
       {active.id === 'tester' && <ComponentTester />}
+      {active.id === 'bode' && <FrequencyResponse />}
     </div>
   </div>;
 }

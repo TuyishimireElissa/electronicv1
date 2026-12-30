@@ -204,6 +204,10 @@ export interface RepairMission {
   circuit: Circuit;
   healthyCircuit: Circuit;
   fault: FaultSpec;
+  /** Additional independent faults that must all be cleared for verification. */
+  additionalFaults?: FaultSpec[];
+  /** Alternative primary faults used by the randomized training workflow. */
+  faultVariants?: FaultSpec[];
   testPoints: Probe[];
   verification: { componentId: string; pin?: string; quantity: 'voltage' | 'current' | 'frequency'; expected: number; tolerance: number; unit: string };
   safetyNote: string;
@@ -222,6 +226,9 @@ export interface MissionProgress {
   solved: boolean;
   attempts: number;
   lastAttempt?: string;
+  diagnosisScore?: number;
+  diagnosisPassed?: boolean;
+  verificationPassed?: boolean;
 }
 
 export interface UserProfile {

@@ -27,23 +27,26 @@ npm run preview    # Serve the production build on 0.0.0.0
 ### Completed
 
 - [x] DC operating-point solving with modified nodal analysis, diagnostics, component currents, and invalid-input rejection.
-- [x] Transient simulation with ground/node/source signal capture, digital edge handling, AC analysis, and AC-coupled measurements.
+- [x] Transient simulation with ground/node/source signal capture, digital edge history, consistent dynamic initial states, AC analysis, and AC-coupled measurements.
+- [x] Analytical RC/RL/transient/AC/op-amp/NPN reference tests plus focused semiconductor and op-amp model references.
+- [x] Temperature-dependent diode/BJT behavior, BJT Early effect, MOSFET channel-length modulation, and op-amp offset, input bias, rail headroom, and saturated small-signal handling.
+- [x] Component tolerance ranges, divider-corner estimates, and explicitly educational meter uncertainty (expanded uncertainty, k=2).
 - [x] Schematic editor with component placement, terminal wiring, selection, value editing, undo/redo, and a breadboard preview.
-- [x] Nine instrument views: multimeter, oscilloscope, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal estimate, and component tester.
+- [x] Ten instrument views: multimeter, oscilloscope with triggering/cursors, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal estimate, component tester, and complex-AC Bode plots.
 - [x] Frequency-counter gate acquisition using a fresh transient run and interpolated rising crossings.
 - [x] Keyboard-operable instrument tabs with roving focus and ARIA tab relationships.
 - [x] Local project library containing 27 reusable projects plus the opening bench.
 - [x] Academy containing 32 lessons with demonstrations, experiments, measurement tasks, quizzes, assessments, and a timed challenge.
-- [x] Fifteen repair missions with hidden faults, diagnostic test points, joint reflow, component removal/replacement, and independent verification.
+- [x] Fifteen repair missions with hidden faults, diagnostic test points, joint reflow, component removal/replacement, independent verification, multi-fault boards, randomized fault variants, and a scored diagnosis rubric.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, and mission progress.
 - [x] Responsive graphite/contrast themes, reduced-motion support, visible focus states, and local contextual tutoring.
 
-### Next milestone: simulation accuracy and coverage
+### Next milestone: deeper validation and deployment hardening
 
-- [ ] Audit numerical behavior beyond “the operating point solves,” especially nonlinear, switching, and loaded digital circuits.
-- [ ] Add transient and AC reference checks for more catalog projects rather than relying only on DC smoke tests.
-- [ ] Expand browser coverage for AC/sweep controls and instrument export workflows.
+- [ ] Extend analytical references to switching, loaded digital, and more catalog transient/AC circuits.
+- [ ] Expand browser coverage for instrument export workflows and additional repair/diagnosis interactions.
 - [ ] Review dependency advisories and perform a broader visual/accessibility audit before public deployment.
+- [ ] Add vendor data and regression references before treating semiconductor results as design-grade.
 
 ### Not currently implemented
 
@@ -55,8 +58,8 @@ npm run preview    # Serve the production build on 0.0.0.0
 ## Using the workbench
 
 - **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
-- **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets.
-- **Repair missions:** start with a measurement, reveal the practice fault only if needed, then open the soldering station. Reflow missing joints or remove and install a replacement. Verification runs a fresh simulation against the mission’s healthy reference.
+- **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering and interpolated cursors; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets.
+- **Repair missions:** start with A/B measurements, optionally score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared.
 - **Academy:** load a demonstration, perform the experiment, enter a measurement, and answer the quiz. Completion and assessment scores are saved locally.
 - **Settings:** preferences and learner data remain in this browser. **Reset local data** permanently removes saved local projects and progress; export important circuits first.
 
@@ -82,9 +85,10 @@ src/
 
 Last verified on **2026-12-30**:
 
-- `npm test -- --reporter=verbose`: **6 test files, 75 tests passed**.
+- `npm test -- --reporter=dot`: **11 test files, 97 tests passed**.
+- `npm run typecheck`: **passed**.
 - Production `npm run build`: **passed**.
-- Sandbox Playwright smoke workflow: **14 checks passed, no browser console errors or uncaught exceptions**. The ignored `.arena/browser-smoke.mjs` workflow uses the sandbox’s temporary Playwright/Chromium installation and is not an application runtime dependency.
+- Sandbox Playwright smoke workflow: **16 checks passed, no browser console errors or uncaught exceptions**, including Bode sweep and randomized repair/diagnosis controls. The ignored `.arena/browser-smoke.mjs` workflow uses the sandbox’s temporary Playwright/Chromium installation and is not an application runtime dependency.
 
 ## Resume from this checkout
 
@@ -93,11 +97,29 @@ The active development branch is `arena/a6221a08-electronicv1`. From `/home/user
 ```bash
 git status --short
 npm install
+npm test -- --reporter=dot
+npm run typecheck
+npm run build
 npm run dev
 ```
 
-Open `http://localhost:5173`, then continue with the next roadmap item under **Simulation accuracy and coverage**. Preserve the existing editor, instruments, missions, and lessons; add focused regressions before changing solver behavior. The opening bench restores automatically in a fresh browser, while an existing browser restores its last saved current circuit.
+Open `http://localhost:5173`, then continue with the next roadmap item under **Deeper validation and deployment hardening**. Preserve the existing editor, instruments, missions, and lessons; add focused regressions before changing solver behavior. The opening bench restores automatically in a fresh browser, while an existing browser restores its last saved current circuit.
+
+For the sandbox browser workflow, with the development server listening on port 5173:
+
+```bash
+LD_LIBRARY_PATH=/tmp/al2023/lib node .arena/browser-smoke.mjs
+```
 
 ## Modeling limits
 
-This is an educational simulator, not a certification-grade SPICE engine. Semiconductor, op-amp, motor, logic, timer, and thermal behavior uses purpose-built models. Always treat results as learning aids rather than hardware design or safety validation.
+This is an educational simulator, not a certification-grade SPICE engine. Semiconductor, op-amp, motor, logic, timer, and thermal behavior uses purpose-built models. In particular:
+
+- Nonlinear devices use simplified junction, forward-active, square-law, and piecewise models; vendor parasitics, charge storage, reverse junction behavior, and exact manufacturer parameters are not represented.
+- Op-amps include offset, input bias, rail headroom, and saturation, but not bandwidth, slew rate, output-current limits, or large-signal distortion.
+- AC analysis linearizes the solved DC operating point. Bode magnitude/phase results do not predict large-signal distortion, thermal drift, or switching behavior.
+- The thermal camera is a steady-state educational power estimate (25 °C ambient + 18 °C/W × calculated power), not a physical thermal transient or infrared measurement.
+- Tolerance corners and meter uncertainty are transparent educational estimates, not manufacturer specifications or a complete metrological uncertainty budget.
+- The local tutor and diagnosis rubric are deterministic training aids, not remote AI or an authoritative fault diagnosis.
+
+Always treat results as learning aids rather than hardware design or safety validation.

@@ -1,0 +1,53 @@
+import { useEffect, useMemo, useState } from 'react';
+import { evaluateDiagnosis, type DiagnosisEvaluation, type DiagnosisMethod } from '../../sim/diagnosis';
+import { getComponentDefinition } from '../../sim/library';
+import type { RepairMission } from '../../sim/types';
+import { Badge, Button, Field } from '../ui';
+import { Icon } from '../Icon';
+
+interface Candidate { id: string; label: string }
+
+export function DiagnosisCheck({ mission, evidence, onEvaluate }: {
+  mission: RepairMission;
+  evidence: number[];
+  onEvaluate: (result: DiagnosisEvaluation) => void;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [method, setMethod] = useState<DiagnosisMethod>('measurement');
+  const [reasoning, setReasoning] = useState('');
+  const [result, setResult] = useState<DiagnosisEvaluation | null>(null);
+  const candidates = useMemo<Candidate[]>(() => [
+    ...mission.healthyCircuit.components.map((component) => ({
+      id: `component:${component.id}`,
+      label: `${component.refdes} · ${getComponentDefinition(component.type).name}`,
+    })),
+    ...mission.healthyCircuit.wires.map((wire) => ({
+      id: `wire:${wire.id}`,
+      label: `Joint ${wire.id} · ${wire.from.componentId}.${wire.from.pin} → ${wire.to.componentId}.${wire.to.pin}`,
+    })),
+  ], [mission]);
+  useEffect(() => { setSelected([]); setReasoning(''); setResult(null); }, [mission]);
+  const toggle = (id: string) => setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const score = () => {
+    const evaluation = evaluateDiagnosis(mission, { faultIds: selected, method, reasoning, evidence });
+    setResult(evaluation);
+    onEvaluate(evaluation);
+  };
+  return <section className="diagnosis-check" aria-label="Diagnosis quality check">
+    <div className="diagnostic-heading"><span className="eyebrow">DIAGNOSIS QUALITY</span><h3>Form a hypothesis before repairing</h3></div>
+    <p className="diagnosis-help">Select every suspect part or joint, attach probe evidence, and explain what you expect. A passing score requires all active faults and no false positives.</p>
+    <Field label="Evidence from probes A / B" hint={evidence.some(Number.isFinite) ? 'Simulator-backed readings attached' : 'Place probes and run a simulation first'}>
+      <div className="diagnosis-evidence">{evidence.length ? evidence.map((value, index) => <span key={index}>{index === 0 ? 'A' : 'B'}: {Number.isFinite(value) ? `${value.toFixed(4)} V` : '—'}</span>) : <span>No probe readings attached</span>}</div>
+    </Field>
+    <Field label="Diagnostic method">
+      <select value={method} onChange={(event) => setMethod(event.target.value as DiagnosisMethod)}><option value="measurement">Measurement</option><option value="visual">Visual inspection</option><option value="both">Measurement + visual</option></select>
+    </Field>
+    <details className="diagnosis-candidates"><summary>List suspect parts and joints ({selected.length} selected)</summary><div>{candidates.map((candidate) => <label key={candidate.id}><input type="checkbox" checked={selected.includes(candidate.id)} onChange={() => toggle(candidate.id)} /><span>{candidate.label}</span></label>)}</div></details>
+    <Field label="Your hypothesis" hint="Explain the fault and the reading you expect">
+      <textarea value={reasoning} onChange={(event) => setReasoning(event.target.value)} placeholder="For example: the open joint should leave the output at…" rows={3} />
+    </Field>
+    <Button variant="subtle" icon="search" onClick={score}>Score diagnosis</Button>
+    {result && <div className={`diagnosis-result ${result.passed ? 'passed' : 'failed'}`}><div><Badge tone={result.passed ? 'success' : 'warning'}>SCORE {result.score}/100</Badge><strong>{result.passed ? 'Diagnosis passed' : 'Keep diagnosing'}</strong></div><p>{result.feedback}</p><span>{result.identifiedFaultIds.length} identified · {result.missedFaultIds.length} missed · {result.falsePositiveIds.length} false positives</span></div>}
+    <div className="diagnosis-footnote"><Icon name="info" size={13} />This local rubric scores your work; it does not reveal a hidden answer before you submit.</div>
+  </section>;
+}
