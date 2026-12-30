@@ -174,9 +174,9 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
       <div className="tool-group"><IconButton icon="cursor" label="Select and move" className={tool === 'select' ? 'active' : ''} onClick={() => { setTool('select'); setPendingPin(null); }} /><IconButton icon="wire" label="Draw wire" className={tool === 'wire' ? 'active' : ''} onClick={() => setTool('wire')} /><IconButton icon="more" label="Pan canvas" className={tool === 'pan' ? 'active' : ''} onClick={() => setTool('pan')} /></div>
       <span className="toolbar-divider" />
       <div className="tool-group"><IconButton icon="minus" label="Zoom out" onClick={() => setZoom((value) => Math.max(0.25, value / 1.15))} /><span className="zoom-label">{Math.round(zoom * 100)}%</span><IconButton icon="plus" label="Zoom in" onClick={() => setZoom((value) => Math.min(2.5, value * 1.15))} /><IconButton icon="fit" label="Fit circuit" onClick={fit} /></div>
-      <div className="canvas-hint">{pendingPin ? 'Select a second terminal to complete the wire' : probeTarget ? `Click a terminal for probe ${probeTarget}` : viewMode === 'breadboard' ? 'Breadboard visual preview · use wires for electrical connections' : 'Drag components · click terminals to wire'}</div>
+      <div className="canvas-hint" aria-live="polite">{pendingPin ? 'Select a second terminal or press Escape to cancel' : probeTarget ? `Select a terminal for probe ${probeTarget} · Escape cancels` : viewMode === 'breadboard' ? 'Breadboard visual preview · use wires for electrical connections' : 'Drag components · click or keyboard-activate terminals to wire'}</div>
     </div>
-    <svg ref={svgRef} className={`circuit-svg tool-${tool}`} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onDrop={onDrop} onDragOver={(event) => event.preventDefault()} onPointerDown={(event) => {
+    <svg ref={svgRef} className={`circuit-svg tool-${tool}`} aria-label="Circuit canvas; use Tab to reach components and terminals" onKeyDown={(event) => { if (event.key === 'Escape') { setPendingPin(null); setProbeTarget(null); setTool('select'); } }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onDrop={onDrop} onDragOver={(event) => event.preventDefault()} onPointerDown={(event) => {
       if ((event.target as Element).closest('[data-component]') || (event.target as Element).closest('[data-terminal]')) return;
       selectComponent(null); setPendingPin(null);
       if (tool === 'pan' || event.button === 1) { setPanDrag({ start: { x: event.clientX, y: event.clientY }, origin: pan }); svgRef.current?.setPointerCapture(event.pointerId); }
@@ -200,7 +200,16 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
         <g className="components-layer">{circuit.components.map((component) => {
           const definition = getComponentDefinition(component.type);
           const selected = selectedId === component.id;
-          return <g key={component.id} data-component={component.id} className={`component ${selected ? 'selected' : ''} ${viewMode === 'breadboard' ? 'breadboard-component' : ''}`} transform={`translate(${component.x} ${component.y}) rotate(${component.rotation})`} tabIndex={0} role="group" aria-label={`Select ${component.refdes} ${definition.name}`} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.code === 'Space')) { event.preventDefault(); event.stopPropagation(); selectComponent(component.id); } }} onPointerDown={(event) => onComponentPointerDown(event, component)} onClick={() => selectComponent(component.id)}>
+          return <g key={component.id} data-component={component.id} className={`component ${selected ? 'selected' : ''} ${viewMode === 'breadboard' ? 'breadboard-component' : ''}`} transform={`translate(${component.x} ${component.y}) rotate(${component.rotation})`} tabIndex={0} role="group" aria-label={`Select ${component.refdes} ${definition.name}`} onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === 'Enter' || event.code === 'Space') { event.preventDefault(); event.stopPropagation(); selectComponent(component.id); return; }
+            const directions: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+            const direction = directions[event.key];
+            if (!direction) return;
+            event.preventDefault();
+            const distance = event.shiftKey ? 1 : 10;
+            updateCircuit((current) => ({ ...current, components: current.components.map((candidate) => candidate.id === component.id ? { ...candidate, x: candidate.x + direction[0] * distance, y: candidate.y + direction[1] * distance } : candidate) }));
+          }} onPointerDown={(event) => onComponentPointerDown(event, component)} onClick={() => selectComponent(component.id)}>
             {selected && <rect x="-57" y="-53" width="114" height="106" rx="8" className="selection-outline" />}
             <SymbolBody component={component} />
             <text x="0" y="-39" textAnchor="middle" className="component-refdes">{component.refdes}</text>

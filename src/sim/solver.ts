@@ -31,12 +31,15 @@ interface BranchSpec {
 
 interface CapacitorState { v: number; i: number }
 interface InductorState { v: number; i: number }
+interface LogicSample { time: number; a: boolean; b: boolean }
 interface PreviousState {
   x: number[];
   nodeVoltages: Record<string, number>;
   capacitors: Record<string, CapacitorState>;
   inductors: Record<string, InductorState>;
   digitalStates: Record<string, boolean>;
+  /** Zero-order-held logic input samples used by optional transient delays. */
+  logicHistory: Record<string, LogicSample[]>;
 }
 
 interface System {
@@ -75,7 +78,7 @@ const stringParam = (component: CircuitComponent, key: string, fallback = ''): s
 const ref = (component: CircuitComponent, pin: string): PinRef => ({ componentId: component.id, pin });
 
 function makePrevious(circuit: Circuit, netlist: Netlist): PreviousState {
-  return { x: [], nodeVoltages: {}, capacitors: {}, inductors: {}, digitalStates: Object.fromEntries(circuit.components.filter((component) => component.type === 'd-flipflop').map((component) => [component.id, booleanParam(component, 'state')])) };
+  return { x: [], nodeVoltages: {}, capacitors: {}, inductors: {}, digitalStates: Object.fromEntries(circuit.components.filter((component) => component.type === 'd-flipflop').map((component) => [component.id, booleanParam(component, 'state')])), logicHistory: {} };
 }
 
 function branchSpecs(circuit: Circuit, mode: Mode): BranchSpec[] {
@@ -464,6 +467,24 @@ function logicOutput(component: CircuitComponent, a: boolean, b: boolean): boole
   }
 }
 
+function logicOutputAtTime(system: System, x: number[], spec: BranchSpec): boolean {
+  const component = spec.component;
+  const definition = getComponentDefinition(component.type);
+  const a = logicLevel(component, voltageAtPin(system, x, component, 'A'));
+  const b = definition.pins.some((pin) => pin.name === 'B') ? logicLevel(component, voltageAtPin(system, x, component, 'B')) : false;
+  const delay = Math.max(0, numberParam(component, 'delay', 0));
+  if (system.mode !== 'tran' || delay <= 0) return logicOutput(component, a, b);
+  const target = system.time - delay;
+  const history = system.previous.logicHistory[component.id] ?? [];
+  let selected = history[0];
+  for (const sample of history) {
+    if (sample.time <= target + 1e-12) selected = sample;
+    else break;
+  }
+  // Before the first stored sample, assume the initial input state was held.
+  return logicOutput(component, selected?.a ?? a, selected?.b ?? b);
+}
+
 function opampTarget(system: System, x: number[], component: CircuitComponent): { desired: number; high: number; low: number } {
   const differential = voltageAtPin(system, x, component, 'IN+') - voltageAtPin(system, x, component, 'IN-') + numberParam(component, 'inputOffsetVoltage', 0);
   const gain = Math.max(1, numberParam(component, 'gain', 100000));
@@ -483,13 +504,10 @@ function branchEquation(system: System, x: number[], spec: BranchSpec): number {
     return voltageAtPin(system, x, component, 'OUT') - opampTarget(system, x, component).desired;
   }
   if (spec.kind === 'logic') {
-    const definition = getComponentDefinition(component.type);
-    const a = logicLevel(component, voltageAtPin(system, x, component, 'A'));
-    const b = definition.pins.some((pin) => pin.name === 'B') ? logicLevel(component, voltageAtPin(system, x, component, 'B')) : false;
     const output = voltageAtPin(system, x, component, 'Y');
     const high = numberParam(component, 'high', 5);
     const low = numberParam(component, 'low', 0);
-    return output - (logicOutput(component, a, b) ? high : low);
+    return output - (logicOutputAtTime(system, x, spec) ? high : low);
   }
   return 0;
 }
@@ -712,7 +730,7 @@ function stateFromSolution(solved: SolvedSystem, dt: number): PreviousState {
     }
     if (spec.kind === 'inductor') inductors[spec.component.id] = { v: voltage, i: current };
   }
-  return { x: [...x], nodeVoltages, capacitors, inductors, digitalStates: { ...system.previous.digitalStates }, dt } as PreviousState & { dt: number };
+  return { x: [...x], nodeVoltages, capacitors, inductors, digitalStates: { ...system.previous.digitalStates }, logicHistory: system.previous.logicHistory, dt } as PreviousState & { dt: number };
 }
 
 function initialStateFromDC(circuit: Circuit, netlist: Netlist, solved: SolvedSystem): PreviousState {
@@ -747,6 +765,7 @@ function initialTransientState(circuit: Circuit, netlist: Netlist, dc: SolvedSys
   solved.point = pointFromSolution(solved);
   const state = stateFromSolution(solved, 0) as PreviousState & { dt?: number; time?: number };
   state.digitalStates = { ...previous.digitalStates };
+  state.logicHistory = logicHistoryFromSolution(circuit, solved, 0, state.logicHistory);
   // Keep the DC clock sample as the digital edge-history baseline. This
   // preserves the established behavior where a clock that starts high at the
   // first transient sample produces its first rising edge. Analog dynamic
@@ -792,6 +811,27 @@ function captureSignals(system: System, x: number[], point: OperatingPoint, sign
       if (signals[key]) signals[key].push(nodeVoltages[system.netlist.pinNets[pinKey(ref(component, pin.name))]] ?? 0);
     }
   }
+}
+
+function logicHistoryFromSolution(
+  circuit: Circuit,
+  solved: SolvedSystem,
+  time: number,
+  history: Record<string, LogicSample[]>,
+): Record<string, LogicSample[]> {
+  const next = { ...history };
+  for (const component of circuit.components) {
+    if (!LOGIC_TYPES.has(component.type)) continue;
+    const definition = getComponentDefinition(component.type);
+    const voltages = pinVoltages(solved.system, solved.x, component);
+    const sample: LogicSample = {
+      time,
+      a: logicLevel(component, voltages[0] ?? 0),
+      b: definition.pins.some((pin) => pin.name === 'B') ? logicLevel(component, voltages[1] ?? 0) : false,
+    };
+    next[component.id] = [...(next[component.id] ?? []), sample];
+  }
+  return next;
 }
 
 function updateDigitalStates(circuit: Circuit, netlist: Netlist, previous: PreviousState, time: number, newNodeVoltages?: Record<string, number>): PreviousState {
@@ -863,6 +903,7 @@ function runTransient(circuit: Circuit, netlist: Netlist, dc: SolvedSystem, opti
       times.push(time);
       captureSignals(system, solved.x, last.point, signals);
       previous = stateFromSolution(last, actualStep) as PreviousState & { dt?: number; time?: number };
+      previous.logicHistory = logicHistoryFromSolution(circuit, last, time, previous.logicHistory);
       previous.digitalStates = { ...updated.digitalStates };
       previous.dt = actualStep;
       previous.time = time;

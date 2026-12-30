@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from './missions';
-import { isFaultActive, verifyMission } from '../sim/repair';
+import { activeFaults, isFaultActive, verifyMission } from '../sim/repair';
 import { cloneCircuit } from '../sim/circuit';
 
 describe('repair mission catalog', () => {
@@ -18,6 +18,21 @@ describe('repair mission catalog', () => {
     expect(result.faultActive).toBe(false);
     expect(result.referenceMatches).toBe(true);
     expect(result.passed).toBe(true);
+  });
+
+  it('requires both independent divider faults to be cleared', () => {
+    const mission = MISSIONS.find((candidate) => candidate.id === 'sensor-divider-dual-fault')!;
+    expect(mission.additionalFaults).toHaveLength(1);
+    expect(activeFaults(mission, mission.circuit)).toHaveLength(2);
+    const resistorRepaired = cloneCircuit(mission.circuit);
+    const healthyResistor = mission.healthyCircuit.components.find((component) => component.id === 'R1')!;
+    resistorRepaired.components.find((component) => component.id === 'R1')!.params.resistance = healthyResistor.params.resistance;
+    expect(activeFaults(mission, resistorRepaired)).toHaveLength(1);
+    expect(verifyMission(mission, resistorRepaired).passed).toBe(false);
+    const jointRepaired = cloneCircuit(mission.circuit);
+    jointRepaired.wires = cloneCircuit(mission.healthyCircuit).wires;
+    expect(activeFaults(mission, jointRepaired)).toHaveLength(1);
+    expect(verifyMission(mission, jointRepaired).passed).toBe(false);
   });
 
   it('recognizes numeric replacement values entered with engineering notation', () => {

@@ -141,13 +141,13 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
   ...(['logic-and', 'logic-or', 'logic-xor', 'logic-nand', 'logic-nor'] as ComponentType[]).map((type): ComponentDefinition => ({
     type, name: type.replace('logic-', '').toUpperCase() + ' gate', category: 'Digital', symbol: type,
     description: `${type.replace('logic-', '').toUpperCase()} digital logic gate with ideal output levels.`, pins: logicPins(),
-    defaults: { high: 5, low: 0 }, parameters: [num('high', 'High level', 'V', 0.1, 24, 0.1), num('low', 'Low level', 'V', -10, 10, 0.1)],
-    model: 'Ideal combinational logic with a threshold of half the high level; no propagation delay.',
+    defaults: { high: 5, low: 0, delay: 0 }, parameters: [num('high', 'High level', 'V', 0.1, 24, 0.1), num('low', 'Low level', 'V', -10, 10, 0.1), num('delay', 'Propagation delay', 's', 0, 0.1, 0.0001)],
+    model: 'Ideal combinational logic with a threshold of half the high level; optional sampled transient delay, default zero, not a vendor timing model.',
   })),
   {
     type: 'logic-not', name: 'NOT gate', category: 'Digital', symbol: 'logic-not', description: 'Inverts a digital input.',
-    pins: [pin('A', 'A', -42, 0), pin('Y', 'Y', 42, 0)], defaults: { high: 5, low: 0 }, parameters: [num('high', 'High level', 'V', 0.1, 24, 0.1), num('low', 'Low level', 'V', -10, 10, 0.1)],
-    model: 'Ideal combinational inverter with no propagation delay.',
+    pins: [pin('A', 'A', -42, 0), pin('Y', 'Y', 42, 0)], defaults: { high: 5, low: 0, delay: 0 }, parameters: [num('high', 'High level', 'V', 0.1, 24, 0.1), num('low', 'Low level', 'V', -10, 10, 0.1), num('delay', 'Propagation delay', 's', 0, 0.1, 0.0001)],
+    model: 'Ideal combinational inverter with optional sampled transient delay, default zero, not a vendor timing model.',
   },
   {
     type: 'd-flipflop', name: 'D flip-flop', category: 'Digital', symbol: 'd-flipflop', description: 'Positive-edge triggered D flip-flop.',

@@ -66,6 +66,12 @@ export const MISSIONS: RepairMission[] = [
       { kind: 'wrong-value', componentId: 'R2', parameter: 'resistance', value: 100, description: 'The load resistor has an incorrect low value.' },
     ],
   }),
+  makeMission('sensor-divider-dual-fault', 'Sensor interface', 'Divider output is stuck low', 'Advanced', 'The sensor interface receives the correct supply, but its divided output remains near zero. Two independent faults are present.', 'voltage-divider', { kind: 'wrong-value', componentId: 'R1', parameter: 'resistance', value: 2000, description: 'The upper divider resistor has drifted to an incorrect value.' }, [{ componentId: 'V1', pin: '+' }, { componentId: 'R1', pin: '2' }, { componentId: 'R2', pin: '1' }], { componentId: 'R1', pin: '2', quantity: 'voltage', expected: 5, tolerance: 0.05, unit: 'V' }, 'Disconnect the low-voltage sensor supply before inspecting joints or replacing resistors.', undefined, {
+    additionalFaults: [{ kind: 'broken-joint', wireId: 'W2', description: 'The connection between the divider resistors is also open.' }],
+    faultVariants: [
+      { kind: 'wrong-value', componentId: 'R2', parameter: 'resistance', value: 2000, description: 'The lower divider resistor has drifted to an incorrect value.' },
+    ],
+  }),
 ];
 
 export const MISSION_MAP: Record<string, RepairMission> = Object.fromEntries(MISSIONS.map((mission) => [mission.id, mission]));
