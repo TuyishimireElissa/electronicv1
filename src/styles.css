@@ -295,6 +295,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .subcircuit-list-item strong { font-size: 11px; }
 .subcircuit-list-item span { color: var(--muted); font-size: 9px; }
 .subcircuit-manager-body .subcircuit-note { margin-bottom: 0; color: var(--faint); font-size: 9px; }
+.hierarchy-back { flex: 0 0 auto; padding: 4px 7px; border: 1px solid rgba(98,230,207,.35); border-radius: 4px; background: var(--accent-dim); color: var(--accent); font-size: 9px; }
+.subcircuit-hierarchy-nav { margin-top: 12px; }
+.hierarchy-view-buttons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.hierarchy-view-buttons button { padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 9px; text-align: left; }
+.hierarchy-view-buttons button:hover, .hierarchy-view-buttons button.active { border-color: rgba(98,230,207,.45); background: var(--accent-dim); color: var(--accent); }
 
 /* Inspector */
 .inspector { min-width: 0; overflow-y: auto; border-left: 1px solid var(--line); background: #101820; padding: 13px; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeComponent } from './library';
 import { validateCircuit } from './circuit';
-import { addSubcircuitDefinition, insertSubcircuit, removeComponents } from './subcircuits';
+import { addSubcircuitDefinition, getSchematicHierarchyView, insertSubcircuit, removeComponents } from './subcircuits';
 import type { Circuit } from './types';
 
 function bench(): Circuit {
@@ -55,6 +55,21 @@ describe('reusable subcircuits', () => {
     expect(removed.wires.map((wire) => wire.id)).toEqual(['external']);
     expect(removed.groups?.[0].componentIds).toEqual(['r2']);
     expect(validateCircuit(removed).filter((diagnostic) => diagnostic.severity === 'error')).toEqual([]);
+  });
+
+  it('projects a focused hierarchy view without changing the flat netlist', () => {
+    const saved = addSubcircuitDefinition(bench(), ['r1', 'r2'], 'Divider');
+    const inserted = insertSubcircuit(saved.circuit, saved.definition.id);
+    const originalGroup = inserted.groups?.[0];
+    expect(originalGroup).toBeDefined();
+    const view = getSchematicHierarchyView(inserted, originalGroup?.id);
+    expect(view.group?.id).toBe(originalGroup?.id);
+    expect(view.components.map((component) => component.id)).toEqual(['r1', 'r2']);
+    expect(view.wires.map((wire) => wire.id)).toEqual(['internal']);
+    expect(view.externalWireCount).toBe(1);
+    expect(inserted.components).toHaveLength(5);
+    expect(inserted.wires).toHaveLength(3);
+    expect(getSchematicHierarchyView(inserted).components).toHaveLength(5);
   });
 
   it('rejects malformed reusable metadata while accepting older flat circuits', () => {

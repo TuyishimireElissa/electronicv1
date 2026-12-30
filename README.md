@@ -49,6 +49,17 @@ To start the lab, extract the **complete ZIP folder** to a writable location, th
 
 The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.1.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
 
+### Download a CI-built release
+
+The Windows GitHub Actions job publishes the release as a workflow artifact named `electronics-master-lab-windows-<run_id>-<run_attempt>`. To download it:
+
+1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
+2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.1.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.1.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.1.0-windows.zip`.
+
 ### Offline and data checks
 
 For a normal Playwright installation, the tracked offline test builds the package automatically and opens the exact packaged HTML with the browser context offline:
@@ -64,6 +75,8 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/li
 ```
 
 That override is not a tracked dependency or a CI requirement. Standard local and CI runs use Playwright's own Chromium installation.
+
+The Windows CI job also runs `scripts/verify-windows-launchers.ps1`. That script extracts the actual ZIP, checks all five deliverables and version metadata, runs both generated launchers with a diagnostic probe and a system-only PATH, and verifies that each launcher receives the extracted `index.html` path. This verifies launcher routing without requiring Node.js; it is not a claim that a desktop browser opened during the probe. The same Windows job runs the offline Playwright workflow for actual browser startup and project saving. Neither Windows result has been executed in this Linux checkout.
 
 Browser storage is local to the browser profile and can depend on the browser and file location. It does not synchronize between devices, browsers, or profiles. In **Settings → Full-lab backup**, export a versioned JSON backup before moving the folder, clearing site data, or upgrading. **Choose backup to restore** validates the entire file and asks for confirmation before replacing the local lab. Individual project import/export remains available in Circuit Studio.
 
@@ -82,7 +95,7 @@ npm run test:browser
 npm run test:browser:ui
 ```
 
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` is an optional override for a preinstalled local Chromium binary; it is not needed by CI. The Ubuntu workflow installs Chromium and system libraries with `npx playwright install --with-deps chromium`. The Windows workflow uses `npx playwright install chromium`. Both workflows include a portable-package step, but remote CI has not been executed in this checkout; configured jobs are not remote release certification. Actual Windows execution has also not been performed here.
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` is an optional override for a preinstalled local Chromium binary; it is not needed by CI. The Ubuntu workflow installs Chromium and system libraries with `npx playwright install --with-deps chromium`. The Windows workflow uses `npx playwright install chromium`, runs the launcher probe, and uploads the portable ZIP as a downloadable artifact. Both workflows include a portable-package step, but remote CI has not been executed in this checkout; configured jobs are not remote release certification. Actual Windows launcher execution has also not been performed here.
 
 Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to execute Playwright specs. Run browser workflows separately and serially; parallel Chromium workflows can exhaust sandbox resources.
 
@@ -97,7 +110,7 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] Optional single-pole op-amp small-signal AC bandwidth, checked against an independent closed-loop transfer function, plus optional transient slew-rate limiting with DC/default-model regressions. Output-current limits and vendor compensation remain unimplemented.
 - [x] Numerical error reports for Academy experiments: absolute error, relative/percentage error where meaningful, and tolerance status.
 - [x] Component tolerance ranges, divider-corner estimates, and explicitly educational meter uncertainty (expanded uncertainty, k=2).
-- [x] Schematic editor with consistent snap-enabled placement/duplication, terminal wiring, selectable/deleteable wires, Shift-click/Shift+Enter multi-selection and multi-delete, reusable named subcircuits with expanded editable instances, value editing, undo/redo, keyboard controls, and a breadboard preview.
+- [x] Schematic editor with consistent snap-enabled placement/duplication, terminal wiring, selectable/deleteable wires, Shift-click/Shift+Enter multi-selection and multi-delete, reusable named subcircuits with expanded editable instances and focused hierarchical schematic views, value editing, undo/redo, keyboard controls, and a breadboard preview.
 - [x] Ten instrument views: multimeter, oscilloscope with interpolated triggering/cursors and a labeled finite-timestep sampling guide, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal estimate, component tester, and complex-AC Bode plots.
 - [x] Frequency-counter gate acquisition using a fresh transient run and interpolated rising crossings.
 - [x] Numerical waveform CSV formatting and browser-verified oscilloscope CSV/SVG and Bode CSV downloads.
@@ -113,9 +126,9 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 
 ## Release notes — 1.1.0
 
-- Added a self-contained offline HTML package, ZIP writer, Windows `.cmd`/PowerShell launchers, and version metadata. Runtime startup needs no Node or development tools.
+- Added a self-contained offline HTML package, ZIP writer, Windows `.cmd`/PowerShell launchers, and version metadata. Runtime startup needs no Node or development tools. The Windows CI job now probes both launcher targets with Node absent from PATH and publishes the ZIP as a workflow artifact.
 - Added versioned full-lab backup export/restore in Settings, including projects, current circuit, profile, settings, and progress. Schema 1 accepts older app-release backups and rejects newer/unsupported schemas before data is replaced.
-- Added practical simulation-backed final assessment, solver-derived timed-challenge grading, consistent editor snapping, selectable wires, multi-selection/multi-delete, reusable named subcircuits with unique expanded instances, and clearer duplication placement.
+- Added practical simulation-backed final assessment, solver-derived timed-challenge grading, consistent editor snapping, selectable wires, multi-selection/multi-delete, reusable named subcircuits with unique expanded instances and focused hierarchical schematic views, and clearer duplication placement. Saved project and backup formats remain backward-compatible.
 - Added oscilloscope trigger status and an explicitly numerical sampling guide; added optional op-amp transient slew-rate limiting while preserving ideal defaults and AC behavior.
 
 ## Remaining roadmap
@@ -132,10 +145,11 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - Physical thermal transient simulation; the thermal camera is explicitly an educational power-based estimate.
 - Remote AI tutoring; the tutor is local and rule-based.
 - A native Windows installer or a physical-hardware release.
+- Live-linked nested subcircuit hierarchy; focused schematic views edit expanded flat instances only.
 
 ## Using the workbench
 
-- **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. Placement, dragging, keyboard movement, and duplication honor the snap setting; select a wire and press Delete to remove it. Shift-click or Shift+Enter selects multiple parts and Delete removes the selection and its wires. In **Reusable circuits**, select at least two parts, enter a name, and choose **Save selection as subcircuit**; **Insert** creates an independent flat instance with fresh component/terminal/wire IDs and a labeled group outline. Instances remain editable and can be connected to external parts through their terminals; nested live-linked hierarchy is not claimed. Keyboard users can place parts with Enter, move a focused component with arrow keys (Shift for fine movement), activate terminals with Enter/Space, and press Escape to cancel a pending wire or probe. A switch with `period = 0` is manual; a positive period in seconds enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
+- **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. Placement, dragging, keyboard movement, and duplication honor the snap setting; select a wire and press Delete to remove it. Shift-click or Shift+Enter selects multiple parts and Delete removes the selection and its wires. In **Reusable circuits**, select at least two parts, enter a name, and choose **Save selection as subcircuit**; **Insert** creates an independent flat instance with fresh component/terminal/wire IDs and a labeled group outline. Instances remain editable and can be connected to external parts through their terminals. Use **Schematic views** to open a definition or instance as a focused hierarchy view; **Full circuit** restores the root view. Focused views support selection, parameter editing, and internal wire deletion/creation, while external connections and new parts are handled in the root view. Hierarchy focus is UI state, not a project-format change. The solver remains a flat netlist; nested live-linked hierarchy is not claimed. Keyboard users can place parts with Enter, move a focused component with arrow keys (Shift for fine movement), activate terminals with Enter/Space, and press Escape to cancel a pending wire or probe. A switch with `period = 0` is manual; a positive period in seconds enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
 - **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering with explicit no-crossing feedback, interpolated cursors, and an optional conservative sampling guide labeled as numerical interpolation guidance rather than calibrated uncertainty; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets. Readings come from the solver or from copied-circuit test measurements, not predefined display values.
 - **Repair missions:** start with A/B measurements, compare them with fresh known-good reference readings, optionally open the non-revealing diagnostic hint, score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles.
 - **Academy and pathways:** choose one of eight pathway cards to open its next incomplete lesson. Load a demonstration, choose **Run experiment**, and inspect the solver-backed value, numerical error report, analysis details, and model note. Enter a reading to check it against that fresh simulation; the documented calculation target is shown separately and is never presented as a simulated measurement. **Practical assessment** runs five fresh experiments and grades numerical answers with per-task error/model feedback; the original quiz **Skill check** remains available. Completion, assessment scores, and pathway progress are saved locally. Free laboratory mode remains available from the main navigation.
@@ -145,7 +159,7 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 
 The current circuit is written immediately to `localStorage` so a quick reload does not restore an older circuit. The active mission, including randomized fault metadata, is retained in session storage so Studio navigation and reloads do not change which faults are being verified; loading another project explicitly ends the repair session. Saved projects use IndexedDB, with a local-storage fallback where available. Preferences, profile, lesson progress, diagnosis scores, verification status, and assessments use namespaced local-storage keys.
 
-Full-lab backups use format `electronics-master-lab-full-backup`, schema `1`, and include saved projects, the current circuit and project reference, profile, settings, and progress. Reusable-circuit definitions and group metadata travel with the circuit JSON. Restore validates every project, circuit, and reusable-circuit section before replacing existing data. An older app-release version with the same schema can be restored; when that legacy release predates profile/settings/progress, omitted sections receive documented defaults. A malformed current backup, a newer schema, or an unknown older schema is rejected with an upgrade/compatibility message rather than partially loaded.
+Full-lab backups use format `electronics-master-lab-full-backup`, schema `1`, and include saved projects, the current circuit and project reference, profile, settings, and progress. Reusable-circuit definitions and group metadata travel with the circuit JSON; hierarchy focus itself is intentionally not persisted. Older project files without those optional fields remain valid. Restore validates every project, circuit, and reusable-circuit section before replacing existing data. An older app-release version with the same schema can be restored; when that legacy release predates profile/settings/progress, omitted sections receive documented defaults. A malformed current backup, a newer schema, or an unknown older schema is rejected with an upgrade/compatibility message rather than partially loaded.
 
 Project import/export, full-lab backup, and instrument CSV/SVG downloads are browser-local features. Clearing site data or using a different browser/profile does not carry this workbench’s saved data across devices.
 
@@ -158,7 +172,7 @@ src/
   pages/            Workshop, studio, library, academy, repair, instruments, and progress
   sim/              Circuit utilities, MNA/AC/transient solver, models, experiments, and repair logic
   state/            Lab state, routing, persistence, versioned full-lab backup, and shared context
-scripts/            Dependency-free portable Windows package builder
+scripts/            Portable Windows package builder and Windows launcher verifier
 docs/MODELING.md    Equations, numerical references, sources, and modeling boundaries
 tests/browser/      Tracked serial Playwright workflows
 .github/workflows/  Ubuntu and Windows verification
@@ -169,12 +183,12 @@ src/styles.css      Application theme, responsive layout, canvas, and instrument
 
 Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
 
-- `npm test -- --reporter=dot`: **26 test files, 221 tests passed**.
+- `npm test -- --reporter=dot`: **26 test files, 222 tests passed**.
 - `npm run typecheck`: **passed**.
 - `npm run build`: **passed** (Vite production bundle).
 - `npm run release:windows`: **passed**; the five-file ZIP passed `unzip -t`, and the packaged HTML is self-contained.
-- `npm run test:browser`: **24 serial Playwright tests passed**. Coverage includes editor/instruments, reusable subcircuits, Academy/pathways and practical assessment, onboarding, persistence and full-lab backup/restore, repair, responsive navigation, and offline `file://` startup/save/restore with networking disabled. No browser console errors or uncaught exceptions were reported by the specs.
-- The GitHub Actions Ubuntu and Windows jobs are tracked, but **remote CI has not been run** from this checkout.
+- `npm run test:browser`: **25 serial Playwright tests passed**. Coverage includes editor/instruments, reusable subcircuits and focused hierarchy views, Academy/pathways and practical assessment, onboarding, persistence and full-lab backup/restore, repair, responsive navigation, and offline `file://` startup/save/restore with networking disabled. No browser console errors or uncaught exceptions were reported by the specs.
+- The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact, but **remote CI has not been run** from this checkout. The Windows launcher probe was not executed locally.
 
 For the sandbox-only local Chromium binary used during development, the command was:
 

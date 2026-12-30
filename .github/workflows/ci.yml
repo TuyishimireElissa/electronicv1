@@ -52,7 +52,17 @@ jobs:
         run: npm run build
       - name: Portable offline package
         run: npm run release:windows
+      - name: Verify Windows launchers without Node.js on PATH
+        shell: pwsh
+        run: ./scripts/verify-windows-launchers.ps1
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Browser workflows
         run: npm run test:browser
+      - name: Publish portable Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: electronics-master-lab-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release/Electronics-Master-Lab-*-windows.zip
+          if-no-files-found: error
+          retention-days: 14

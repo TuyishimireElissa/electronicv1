@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent
 import { useLab } from '../state/LabContext';
 import { COMPONENT_MAP, getComponentDefinition } from '../sim/library';
 import { buildNetlist, formatEngineering, getPinPosition, pinKey, snapCoordinate } from '../sim/circuit';
+import { getSchematicHierarchyView } from '../sim/subcircuits';
 import type { CircuitComponent, ComponentType, PinRef, Wire } from '../sim/types';
 import { Icon } from './Icon';
 import { IconButton } from './ui';
@@ -60,7 +61,7 @@ function wirePath(a: Point, b: Point): string {
   return `M ${a.x} ${a.y} H ${middle} V ${b.y} H ${b.x}`;
 }
 
-export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false }: { onAddComponent: (type: ComponentType, x: number, y: number) => void; compact?: boolean; heatMap?: boolean }) {
+export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false, hierarchyGroupId = null, onHierarchyGroupChange }: { onAddComponent: (type: ComponentType, x: number, y: number) => void; compact?: boolean; heatMap?: boolean; hierarchyGroupId?: string | null; onHierarchyGroupChange?: (id: string | null) => void }) {
   const { circuit, updateCircuit, selectedId, selectedIds, selectComponent, selectComponents, simulation, simulationError, paused, settings, viewMode, probeTarget, setProbeA, setProbeB, setProbeTarget, notify } = useLab();
   const svgRef = useRef<SVGSVGElement>(null);
   const [tool, setTool] = useState<Tool>('select');
@@ -73,9 +74,17 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
   const [panDrag, setPanDrag] = useState<{ start: Point; origin: Point } | null>(null);
   const [cursor, setCursor] = useState<Point>({ x: 0, y: 0 });
   const netlist = useMemo(() => buildNetlist(circuit), [circuit]);
+  const hierarchyView = useMemo(() => getSchematicHierarchyView(circuit, hierarchyGroupId), [circuit, hierarchyGroupId]);
+  const visibleComponents = hierarchyView.components;
+  const visibleWires = hierarchyView.wires;
   useEffect(() => {
-    if (selectedWireId && !circuit.wires.some((wire) => wire.id === selectedWireId)) setSelectedWireId(null);
-  }, [circuit.wires, selectedWireId]);
+    if (selectedWireId && !visibleWires.some((wire) => wire.id === selectedWireId)) setSelectedWireId(null);
+  }, [visibleWires, selectedWireId]);
+  useEffect(() => {
+    setPendingPin(null);
+    setSelectedWireId(null);
+    setDrag(null);
+  }, [hierarchyGroupId]);
 
   const eventPoint = (event: { clientX: number; clientY: number }): Point => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -147,6 +156,10 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
   const onPointerUp = () => { setDrag(null); setPanDrag(null); };
   const onDrop = (event: DragEvent<SVGSVGElement>) => {
     event.preventDefault();
+    if (hierarchyView.group) {
+      notify('Return to Full circuit before adding parts; focused views edit the existing group.', 'info');
+      return;
+    }
     const type = event.dataTransfer.getData('application/x-eml-component') as ComponentType;
     if (!COMPONENT_MAP[type]) return;
     const point = eventPoint(event);
@@ -154,9 +167,9 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
   };
   const fit = () => {
     const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect || !circuit.components.length) { setZoom(0.88); setPan({ x: 35, y: 25 }); return; }
-    const xs = circuit.components.map((component) => component.x);
-    const ys = circuit.components.map((component) => component.y);
+    if (!rect || !visibleComponents.length) { setZoom(0.88); setPan({ x: 35, y: 25 }); return; }
+    const xs = visibleComponents.map((component) => component.x);
+    const ys = visibleComponents.map((component) => component.y);
     const minX = Math.min(...xs) - 100, maxX = Math.max(...xs) + 100;
     const minY = Math.min(...ys) - 100, maxY = Math.max(...ys) + 100;
     const nextZoom = Math.max(0.3, Math.min(1.25, Math.min(rect.width / (maxX - minX), rect.height / (maxY - minY))));
@@ -168,8 +181,9 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
     const factor = event.deltaY > 0 ? 0.9 : 1.1;
     setZoom((current) => Math.max(0.25, Math.min(2.5, current * factor)));
   };
-  const componentById = new Map(circuit.components.map((component) => [component.id, component]));
-  const groupOutlines = (circuit.groups ?? []).map((group) => {
+  const componentById = new Map(visibleComponents.map((component) => [component.id, component]));
+  const visibleGroups = hierarchyView.group ? [hierarchyView.group] : circuit.groups ?? [];
+  const groupOutlines = visibleGroups.map((group) => {
     const parts = group.componentIds.map((id) => componentById.get(id)).filter((component): component is CircuitComponent => Boolean(component));
     if (!parts.length) return null;
     const minX = Math.min(...parts.map((component) => component.x)) - 72;
@@ -183,7 +197,7 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
   });
   const nodeLabels = useMemo(() => {
     const labels = new Map<string, { x: number; y: number; name: string; voltage: number }>();
-    for (const component of circuit.components) {
+    for (const component of visibleComponents) {
       for (const pin of getComponentDefinition(component.type).pins) {
         const root = netlist.pinNets[pinKey({ componentId: component.id, pin: pin.name })];
         if (labels.has(root) || root === '0') continue;
@@ -193,16 +207,17 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
       }
     }
     return [...labels.values()];
-  }, [circuit, netlist, simulation]);
+  }, [visibleComponents, netlist, simulation]);
 
   return <div className={`circuit-canvas-wrap ${compact ? 'compact' : ''}`}>
     <div className="canvas-toolbar">
       <div className="tool-group"><IconButton icon="cursor" label="Select and move" className={tool === 'select' ? 'active' : ''} onClick={() => { setTool('select'); setPendingPin(null); }} /><IconButton icon="wire" label="Draw wire" className={tool === 'wire' ? 'active' : ''} onClick={() => setTool('wire')} /><IconButton icon="more" label="Pan canvas" className={tool === 'pan' ? 'active' : ''} onClick={() => setTool('pan')} /></div>
+      {hierarchyView.group && <button className="hierarchy-back" onClick={() => onHierarchyGroupChange?.(null)}>← Full circuit</button>}
       <span className="toolbar-divider" />
       <div className="tool-group"><IconButton icon="minus" label="Zoom out" onClick={() => setZoom((value) => Math.max(0.25, value / 1.15))} /><span className="zoom-label">{Math.round(zoom * 100)}%</span><IconButton icon="plus" label="Zoom in" onClick={() => setZoom((value) => Math.min(2.5, value * 1.15))} /><IconButton icon="fit" label="Fit circuit" onClick={fit} /></div>
-      <div className="canvas-hint" aria-live="polite">{selectedWireId ? 'Wire selected · Delete removes it · Escape cancels' : pendingPin ? 'Select a second terminal or press Escape to cancel' : probeTarget ? `Select a terminal for probe ${probeTarget} · Escape cancels` : viewMode === 'breadboard' ? 'Breadboard visual preview · use wires for electrical connections' : 'Drag components · click or keyboard-activate terminals to wire'}</div>
+      <div className="canvas-hint" aria-live="polite">{selectedWireId ? 'Wire selected · Delete removes it · Escape cancels' : hierarchyView.group ? `Hierarchy: ${hierarchyView.group.name} · internal editing · ${hierarchyView.externalWireCount} external connection${hierarchyView.externalWireCount === 1 ? '' : 's'}` : pendingPin ? 'Select a second terminal or press Escape to cancel' : probeTarget ? `Select a terminal for probe ${probeTarget} · Escape cancels` : viewMode === 'breadboard' ? 'Breadboard visual preview · use wires for electrical connections' : 'Drag components · click or keyboard-activate terminals to wire'}</div>
     </div>
-    <svg ref={svgRef} className={`circuit-svg tool-${tool}`} aria-label="Circuit canvas; use Tab to reach components and terminals" onKeyDown={(event) => { if (event.key === 'Escape') { setPendingPin(null); setSelectedWireId(null); setProbeTarget(null); setTool('select'); } }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onDrop={onDrop} onDragOver={(event) => event.preventDefault()} onPointerDown={(event) => {
+    <svg ref={svgRef} className={`circuit-svg tool-${tool}`} data-hierarchy-view={hierarchyView.group?.id ?? 'root'} aria-label="Circuit canvas; use Tab to reach components and terminals" onKeyDown={(event) => { if (event.key === 'Escape') { setPendingPin(null); setSelectedWireId(null); setProbeTarget(null); setTool('select'); } }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onDrop={onDrop} onDragOver={(event) => event.preventDefault()} onPointerDown={(event) => {
       if ((event.target as Element).closest('[data-component]') || (event.target as Element).closest('[data-terminal]')) return;
       selectComponent(null); setPendingPin(null); setSelectedWireId(null);
       if (tool === 'pan' || event.button === 1) { setPanDrag({ start: { x: event.clientX, y: event.clientY }, origin: pan }); svgRef.current?.setPointerCapture(event.pointerId); }
@@ -213,18 +228,18 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
         <rect x="-2000" y="-2000" width="5000" height="5000" fill={settings.grid ? 'url(#canvas-grid)' : 'transparent'} />
         {viewMode === 'breadboard' && <g className="breadboard-background"><rect x="15" y="15" width="850" height="510" rx="18" fill="var(--breadboard-bg)" stroke="var(--breadboard-edge)" strokeWidth="2" /><rect x="35" y="35" width="810" height="470" rx="10" fill="url(#breadboard-holes)" /><text x="45" y="55" className="breadboard-title">EML · SOLDERLESS BREADBOARD</text></g>}
         <g className="subcircuits-layer">{groupOutlines}</g>
-        <g className="wires-layer">{circuit.wires.map((wire: Wire) => {
+        <g className="wires-layer">{visibleWires.map((wire: Wire) => {
           const fromComponent = componentById.get(wire.from.componentId); const toComponent = componentById.get(wire.to.componentId);
           if (!fromComponent || !toComponent) return null;
           try { const a = getPinPosition(fromComponent, wire.from.pin); const b = getPinPosition(toComponent, wire.to.pin); return <g key={wire.id} data-wire={wire.id} role="button" tabIndex={0} aria-label={`Select wire ${wire.id}`} aria-pressed={selectedWireId === wire.id} onClick={(event) => { event.stopPropagation(); selectComponent(null); setPendingPin(null); setSelectedWireId(wire.id); }} onKeyDown={(event) => { if (event.key === 'Enter' || event.code === 'Space') { event.preventDefault(); event.stopPropagation(); selectComponent(null); setSelectedWireId(wire.id); } if (event.key === 'Delete') { event.preventDefault(); event.stopPropagation(); updateCircuit((current) => ({ ...current, wires: current.wires.filter((candidate) => candidate.id !== wire.id) })); setSelectedWireId(null); } }}><path d={wirePath(a, b)} className="wire-hit" /><path d={wirePath(a, b)} className={`wire ${selectedWireId === wire.id ? 'selected' : ''}`} /><circle cx={a.x} cy={a.y} r="3" className="wire-junction" /><circle cx={b.x} cy={b.y} r="3" className="wire-junction" /></g>; } catch { return null; }
         })}</g>
-        {heatMap && <g className="heat-layer">{circuit.components.map((component) => {
+        {heatMap && <g className="heat-layer">{visibleComponents.map((component) => {
           const currents = simulation?.operatingPoint.componentCurrents[component.id] ?? [];
           const current = Math.abs(currents[0] ?? 0); const voltage = Math.abs(simulation?.operatingPoint.nodes.find((node) => node.id === netlist.pinNets[pinKey({ componentId: component.id, pin: getComponentDefinition(component.type).pins[0]?.name })] )?.voltage ?? 0);
           const temperature = 25 + current * voltage * 18;
           return <circle key={component.id} cx={component.x} cy={component.y} r={35 + Math.min(35, temperature / 8)} fill={temperature > 70 ? '#ff6b4a' : temperature > 45 ? '#ffc857' : '#43d9c3'} opacity={0.12 + Math.min(0.25, temperature / 300)} />;
         })}</g>}
-        <g className="components-layer">{circuit.components.map((component) => {
+        <g className="components-layer">{visibleComponents.map((component) => {
           const definition = getComponentDefinition(component.type);
           const selected = selectedIds.length ? selectedIds.includes(component.id) : selectedId === component.id;
           return <g key={component.id} data-component={component.id} className={`component ${selected ? 'selected' : ''} ${viewMode === 'breadboard' ? 'breadboard-component' : ''}`} transform={`translate(${component.x} ${component.y}) rotate(${component.rotation})`} tabIndex={0} role="group" aria-label={`Select ${component.refdes} ${definition.name}`} onKeyDown={(event) => {
@@ -251,6 +266,6 @@ export function CircuitCanvas({ onAddComponent, compact = false, heatMap = false
         {!compact && <g className="node-labels">{nodeLabels.map((label) => <g key={label.name} transform={`translate(${label.x} ${label.y})`}><rect x="-3" y="-12" width={label.name.length * 7 + 66} height="18" rx="3" /><text x="3" y="1">{label.name} · {Number.isFinite(label.voltage) ? `${label.voltage.toFixed(2)} V` : '—'}</text></g>)}</g>}
       </g>
     </svg>
-    <div className="canvas-status"><span><i className={`status-dot ${simulationError ? 'error' : ''}`} />{simulationError ? 'SOLVER ERROR' : paused ? 'PAUSED' : simulation ? 'LIVE SOLVER' : 'SOLVER IDLE'}</span><span>X {cursor.x.toFixed(0)} · Y {cursor.y.toFixed(0)}</span><span>{circuit.components.length} components · {circuit.wires.length} wires</span><button onClick={() => addAtCenter('resistor')}><Icon name="plus" size={12} /> Quick resistor</button></div>
+    <div className="canvas-status"><span><i className={`status-dot ${simulationError ? 'error' : ''}`} />{simulationError ? 'SOLVER ERROR' : paused ? 'PAUSED' : simulation ? 'LIVE SOLVER' : 'SOLVER IDLE'}</span><span>X {cursor.x.toFixed(0)} · Y {cursor.y.toFixed(0)}</span><span>{visibleComponents.length} components · {visibleWires.length} wires{hierarchyView.group ? ` · focused of ${circuit.components.length}/${circuit.wires.length}` : ''}</span><button disabled={Boolean(hierarchyView.group)} title={hierarchyView.group ? 'Return to Full circuit before adding parts' : undefined} onClick={() => addAtCenter('resistor')}><Icon name="plus" size={12} /> Quick resistor</button></div>
   </div>;
 }

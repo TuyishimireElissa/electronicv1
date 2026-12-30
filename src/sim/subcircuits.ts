@@ -1,5 +1,5 @@
 import { cloneCircuit, snapCoordinate, validateCircuit } from './circuit';
-import type { Circuit, CircuitGroup, SubcircuitDefinition } from './types';
+import type { Circuit, CircuitComponent, CircuitGroup, SubcircuitDefinition, Wire } from './types';
 
 export interface Point { x: number; y: number }
 
@@ -121,6 +121,28 @@ export function insertSubcircuit(circuit: Circuit, definitionId: string, origin?
   };
   assertFlatCircuit(next, `Inserted subcircuit ${definition.name}`);
   return next;
+}
+
+export interface SchematicHierarchyView {
+  group: CircuitGroup | null;
+  components: CircuitComponent[];
+  wires: Wire[];
+  externalWireCount: number;
+}
+
+/**
+ * Project a flat circuit into a focused schematic view without changing the
+ * saved netlist. Only internal wires are shown in a focused group; external
+ * connections remain available in the root view.
+ */
+export function getSchematicHierarchyView(circuit: Circuit, groupId?: string | null): SchematicHierarchyView {
+  const group = groupId ? circuit.groups?.find((candidate) => candidate.id === groupId) ?? null : null;
+  if (!group) return { group: null, components: circuit.components, wires: circuit.wires, externalWireCount: 0 };
+  const ids = new Set(group.componentIds);
+  const components = circuit.components.filter((component) => ids.has(component.id));
+  const wires = circuit.wires.filter((wire) => ids.has(wire.from.componentId) && ids.has(wire.to.componentId));
+  const externalWireCount = circuit.wires.filter((wire) => ids.has(wire.from.componentId) !== ids.has(wire.to.componentId)).length;
+  return { group, components, wires, externalWireCount };
 }
 
 /** Remove parts and wires while keeping reusable group metadata consistent. */

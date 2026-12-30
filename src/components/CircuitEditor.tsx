@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useLab } from '../state/LabContext';
 import { createEmptyCircuit, snapCoordinate } from '../sim/circuit';
 import { makeComponent, nextRefdes } from '../sim/library';
@@ -14,7 +14,19 @@ export function CircuitEditor({ compact = false, showInspector = true }: { compa
   const { circuit, updateCircuit, replaceCircuit, selectedId, selectComponent, viewMode, setViewMode, undo, redo, canUndo, canRedo, runSimulation, pauseSimulation, resetSimulation, simulating, paused, saveCurrentProject, exportCurrentProject, importProjectText, notify, settings } = useLab();
   const fileRef = useRef<HTMLInputElement>(null);
   const [nameEditing, setNameEditing] = useState(false);
+  const [hierarchyGroupId, setHierarchyGroupId] = useState<string | null>(null);
+  useEffect(() => {
+    if (hierarchyGroupId && !circuit.groups?.some((group) => group.id === hierarchyGroupId)) setHierarchyGroupId(null);
+  }, [circuit.id, circuit.groups, hierarchyGroupId]);
+  const changeHierarchyGroup = (id: string | null) => {
+    setHierarchyGroupId(id);
+    selectComponent(null);
+  };
   const addComponent = (type: ComponentType, x?: number, y?: number) => {
+    if (hierarchyGroupId) {
+      notify('Return to Full circuit before adding parts; focused views edit the existing group.', 'info');
+      return;
+    }
     const index = circuit.components.length;
     const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     const component = makeComponent(type, id, nextRefdes(circuit.components, type), snapCoordinate(x ?? 180 + (index % 4) * 160, settings.snap), snapCoordinate(y ?? 150 + Math.floor(index / 4) * 130, settings.snap));
@@ -40,7 +52,7 @@ export function CircuitEditor({ compact = false, showInspector = true }: { compa
         <div className="run-controls"><Button icon={paused ? 'play' : 'pause'} variant="subtle" size="small" onClick={paused ? runSimulation : pauseSimulation}>{paused ? 'Resume' : 'Pause'}</Button><Button icon="reset" variant="subtle" size="small" onClick={resetSimulation}>Reset</Button><Button icon="play" variant="primary" size="small" onClick={runSimulation} disabled={simulating}>{simulating ? 'Solving' : 'Run'}</Button></div>
       </div>
     </div>
-    <div className={`editor-workspace ${showInspector ? '' : 'no-inspector'}`}><ComponentPalette onAdd={(type) => addComponent(type)} /><CircuitCanvas onAddComponent={addComponent} compact={compact} />{showInspector && <Inspector />}</div>
-    {!compact && <SubcircuitManager />}
+    <div className={`editor-workspace ${showInspector ? '' : 'no-inspector'}`}><ComponentPalette onAdd={(type) => addComponent(type)} /><CircuitCanvas onAddComponent={addComponent} compact={compact} hierarchyGroupId={hierarchyGroupId} onHierarchyGroupChange={changeHierarchyGroup} />{showInspector && <Inspector />}</div>
+    {!compact && <SubcircuitManager hierarchyGroupId={hierarchyGroupId} onHierarchyGroupChange={changeHierarchyGroup} />}
   </div>;
 }
