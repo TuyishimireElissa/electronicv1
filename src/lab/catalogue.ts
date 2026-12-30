@@ -35,6 +35,7 @@ const verificationByCategory: Partial<Record<CatalogueCategory, string>> = {
   instruments: 'src/sim/*.test.ts and tests/browser/instruments.spec.ts (existing instrument workflows)',
 };
 const verificationById: Record<string, string> = {
+  'network-cable-tester': 'src/lab/cableTester.test.ts and tests/browser/cable-tester.spec.ts (continuity readings, far-end map, crimp inspection, classification, and persistence)',
   'logic-24mhz-8ch': 'tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV contents)',
   'mb102-power-module': 'src/lab/models.test.ts and tests/browser/component-drills.spec.ts (MB102 headroom and load-current equation)',
   'dt830b-meter': 'src/lab/rework.test.ts and tests/browser/rework.spec.ts (solver readings and OL evidence)',
@@ -50,6 +51,7 @@ const verificationById: Record<string, string> = {
   'instrument-logic': 'tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV)',
   'instrument-power': 'tests/browser/instruments.spec.ts (bench supply controls and solver state)',
   'instrument-tester': 'src/sim/measurements.test.ts and tests/browser/instruments.spec.ts',
+  'instrument-microscope': 'src/lab/microscope.test.ts and tests/browser/microscope.spec.ts (optics thresholds, labelling, evidence, persistence, and repair-board links)',
 };
 
 function item(
@@ -229,7 +231,7 @@ const computer: CatalogueEntry[] = [
 
 const network: CatalogueEntry[] = [
   planned('rj45-crimping-tool', 'RJ45 crimping tool', 'network', ['Cable-making exercises']),
-  planned('network-cable-tester', 'Network cable tester', 'network', ['Continuity and wire-map exercises']),
+  item('network-cable-tester', 'Network cable tester (two-unit wire map)', 'network', 'behavioral', 'Test continuity and the far-end wire map for eight RJ45 wires, inspect crimps, and classify open, uncrimped, miswired, or pass states on training cables.', ['Continuity readings', 'Far-end pin map', 'Visual crimp inspection', 'Classification report'], ['Solver-backed continuity; no length, crosstalk, PoE, or link-speed measurement'], ['RJ45 training cables', 'Eight-wire cable assemblies'], ['Find the open wire on Cable A', 'Separate an uncrimped wire from an open wire on Cable C'], 'Training instrument only: continuity uses the RJ45 behavioral solver model and the wire map is a declared destination list. No TIA/IEC conformance, cable length, crosstalk, PoE, link speed, or certified tester behavior is claimed.', 'Educational wire-map model in src/lab/cableTester.ts with the existing RJ45 continuity model in src/lab/models.ts.'),
   planned('punch-down-tool', 'Punch-down tool', 'network', ['Cable termination exercises']),
   planned('ethernet-training-cables', 'Ethernet training cables', 'network', ['Cable identification exercises']),
   item('rj45-continuity-repair', 'RJ45 continuity and wire-map repair drill', 'network', 'behavioral', 'Inspect eight T568B-style wire destinations, open faults, and crimp state, then measure and repair the actual wire state.', ['Eight wire destinations', 'Solver-backed continuity', 'Open/crimp state', 'Repair and verification'], ['Idealized low-resistance continuity; no physical cable certification'], ['RJ45 cable learners'], ['Find four mismapped/open faults and repair them', 'Verify all eight continuity checks'], 'Educational wire-map exercise only; no physical crimping, network link, or cable qualification.', 'Cable state, solver measurement, and tests in src/lab/models.ts and ComponentDrills.tsx.'),
@@ -244,7 +246,7 @@ const instruments: CatalogueEntry[] = [
   item('instrument-generator', 'Function generator', 'instruments', 'functional', 'Generate simulated waveforms for circuit experiments.', ['Waveforms', 'Frequency', 'Amplitude', 'Offset'], ['Educational source parameters'], ['Solver-backed circuits'], ['Generate a sine wave and measure it'], 'Idealized signal source; not a calibrated arbitrary waveform generator.', existingReference),
   item('instrument-logic', 'Logic analyzer', 'instruments', 'functional', 'Display thresholded digital transitions from transient solver data.', ['Up to eight selectable educational channels', 'Threshold', 'CSV export'], ['Finite transient sample set; no validated 24 MHz sample rate'], ['Digital and PWM signals'], ['Capture a logic transition', 'Export thresholded channel data'], 'Educational analyzer only; the 24 MHz hardware sample-rate claim is withheld.', 'Existing transient-signal analyzer in src/components/instruments/AdditionalInstruments.tsx; idealized sampling.'),
   item('instrument-power', 'DC power supply', 'instruments', 'functional', 'Set an educational DC source, output enable, and current limit.', ['Voltage', 'Current limit', 'Output enable'], ['Low-voltage educational model; no physical isolation claim'], ['Circuit projects and breadboards'], ['Power a low-voltage LED circuit'], 'Not a certified isolated physical bench supply.', existingReference),
-  planned('instrument-microscope', 'Standalone inspection microscope instrument', 'instruments', 'Catalogue placeholder only; no interactive standalone microscope panel. The Arduino and thermal mission microscopes have separate behavioral zoom/focus controls.'),
+  item('instrument-microscope', 'Inspection microscope (standalone bench)', 'instruments', 'behavioral', 'Pan, zoom, focus, and light a simplified board; examine sites, label visible findings, and capture evidence frames. Electrical-only faults are flagged for measurement.', ['Pan and zoom', 'Focus window with blur', 'Ring, coaxial, and raking light', 'Intensity control', 'Site examination and labelling', 'Evidence capture and export'], ['Simulated optical controls; no calibrated magnification, working distance, or depth of field'], ['Repair-mission boards', 'Guided sample boards'], ['Find a cold joint with raking light', 'Capture evidence for a tombstoned part'], 'Simplified vector artwork and declared visibility thresholds only. No calibrated optics, lens quality, true depth of field, flux, solder metallurgy, or physical defect detection; electrical faults cannot be confirmed optically.', 'Educational optical model in src/lab/microscope.ts; original vector artwork in src/lab/MicroscopeScene.tsx.'),
   item('instrument-tester', 'Component tester', 'instruments', 'functional', 'Run non-destructive educational component tests.', ['Continuity', 'Junction test', 'Impedance', 'Operating point'], ['Copied-circuit test measurements'], ['Existing circuit components'], ['Test a resistor or diode'], 'Plausible educational results are not manufacturer validation.', existingReference),
 ];
 

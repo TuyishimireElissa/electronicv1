@@ -47,12 +47,12 @@ The catalogue is an audit of behavior, not a claim that every requested hardware
 - Add individual motherboard/CPU/cooler/RAM/SSD/PSU/case/cable/GPU catalogue models and physical assembly/disassembly exercises.
 - Add executed boot-state simulation or clearly labelled simulated POST variants and simulated PSU testing; no BIOS execution or PSU qualification is currently claimed.
 - Add server/rack identification and accessories.
-- Add RJ45 crimping, punch-down, physical cable testing, switch/router port indicators, and fault exercises. The current RJ45 drill is a wire-map/continuity training model only.
+- Add RJ45 crimping, punch-down, physical cable testing, switch/router port indicators, and fault exercises. The RJ45 drill and the network cable tester are wire-map/continuity training models only (the tester adds a far-end map and crimp-inspection check, but no length, crosstalk, PoE, or link-speed measurement).
 
 ### 4. Complete the tool and measurement cabinet
 
 - Validate the behavioral KADA 878D/8586 models against exact manufacturer datasheets and physical calibration before claiming manufacturer-specific accuracy. Their current thermal, airflow, damage, and safety behavior is educational and locally tested only.
-- Implement a standalone inspection-microscope instrument if required; the mission microscope now has behavioral zoom/focus controls but no calibrated optical model.
+- The standalone inspection-microscope bench is now behavioral (pan, zoom, focus, light modes, evidence, and guided surveys). Calibrated optical magnification and physical defect detection remain planned.
 - Validate a real 24 MHz eight-channel analyzer acquisition model before claiming its hardware sample rate.
 - Add component-specific models only after datasheet references and analytical tests are available.
 - Preserve the existing oscilloscope, generator, multimeter, logic analyzer, LCR, counter, thermal, tester, and Bode workflows.

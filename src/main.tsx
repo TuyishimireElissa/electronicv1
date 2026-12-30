@@ -9,6 +9,8 @@ import './lab/rework.css';
 import './lab/boards.css';
 import './lab/drills.css';
 import './lab/thermal.css';
+import './lab/microscope.css';
+import './lab/cable-tester.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -4,16 +4,19 @@
 
 The **Virtual lab** navigation item opens a separate, offline professional workbench. The original **Workshop** remains the default route. Circuit Studio, Free bench, instruments, lessons, missions, saved projects, backups, and the career game remain available.
 
-The Virtual lab has six tabs:
+The Virtual lab has seven tabs:
 
 - **Breadboard workbench:** 830- and 400-point boards with individually addressable holes, internal nets, parts placement, orientation swapping, zoom, keyboard hole navigation, probes, and local import/export.
 - **Arduino rework:** a solver-backed open-J2 mission with tool selection, safety interlocks, inspection, measurement, desoldering, replacement, soldering, and fresh verification.
-- **Hot-air & microscope:** two guided KADA 878D and 8586 thermal/rework missions with safe handling, tool-specific controls, visual thermal feedback, microscope inspection, scoring, and persistent local progress.
+- **Hot-air & microscope:** two guided KADA 878D and 8586 thermal/rework missions with safe handling, tool-specific controls, visual thermal feedback, microscope inspection, scoring, and persistent local progress. Its **Survey board under microscope** button opens the standalone inspection bench on the same board.
+- **Inspection microscope:** a standalone, reusable inspection bench with pan, zoom, focus, and light-mode controls, three guided learning boards plus one board for each of the 16 repair missions, evidence capture, labelled findings, scoring, and persistent local progress. See the section below.
 - **Firmware & sensors:** a restricted C-like interpreter, serial monitor, environmental controls, exercises, and eight declared board profiles.
-- **Component drills:** selected peripheral readouts, a solver-backed DC motor/driver, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
+- **Component drills:** selected peripheral readouts, a solver-backed DC motor/driver, MB102/buck/boost equations, generic PC compatibility, RJ45 continuity repair, and a two-unit network cable tester.
 - **Catalogue & academy:** the audited 111-entry catalogue, verification references, twelve professional pathway notes, and repair-mission coverage.
 
-The catalogue contains **8 functional, 44 behavioral, and 59 planned entries**. Functional means an existing solver/instrument workflow is available; behavioral means an explicitly simplified interactive model is available; planned means catalogue/reference information only. Planned entries are not interactive completions. See [the item-by-item checklist](PROFESSIONAL_LAB_COVERAGE.md).
+The Virtual lab has seven tabs in this order: Breadboard workbench, Arduino rework, Hot-air & microscope, Inspection microscope, Firmware & sensors, Component drills, and Catalogue & academy.
+
+The catalogue contains **8 functional, 46 behavioral, and 57 planned entries**. Functional means an existing solver/instrument workflow is available; behavioral means an explicitly simplified interactive model is available; planned means catalogue/reference information only. Planned entries are not interactive completions. See [the item-by-item checklist](PROFESSIONAL_LAB_COVERAGE.md).
 
 ## Breadboard electrical model
 
@@ -85,6 +88,34 @@ The SVG scene shows the source, resistor, LED, target pads, heat glow, airflow, 
 
 These are educational first-order thermal models, **not manufacturer specifications or physical rework qualification**. They do not simulate calibrated convection, solder alloy/wetting, optical physics, fumes, ESD damage, or physical component damage. Real soldering, ESD, batteries, mains, and power supplies require qualified supervision and suitable equipment.
 
+## Inspection microscope
+
+The **Inspection microscope** tab is a standalone bench for a board survey. It is a simplified, vector-drawn optical model with an explicit set of controls:
+
+- **Pan** (arrow keys or the site buttons) and **zoom** are bounded; zoom changes the field of view, not a calibrated magnification.
+- **Focus** sets a sharp window. Defects outside the window are blurred, and a blur level is reported in the scene.
+- **Light mode** (ring, coaxial, and raking/low-angle) decides which defects can be resolved. A cold joint shows its granular texture only under raking light; a ring light alone does not resolve it.
+- **Evidence capture** saves a frame with the site, zoom, focus, and light state. Findings are labelled per site, and wrong labels cost points.
+
+Exercises are three learning boards (Sensor header joint survey, Fine-pitch/tombstone/polarity check, and Trace crack/scorched-body check) and a board for each repair mission. Mission boards show up to eight sites drawn from the mission's fault targets, parts, and joints; the mission's existing verifier is unchanged, and electrical-only faults are flagged for measurement. Completion awards 100 minus 4 per wrong label and 5 per hint, and 150 XP on completion. Progress is saved under `eml:microscope-v1`.
+
+The **Hot-air & microscope** tab's **Survey board under microscope** button opens this bench on the same repair board. Its survey is shared through the `mission:<id>` key, so the thermal panel reports the saved count, for example `Bench survey 1/7 saved`.
+
+Limitations: no optical physics, no calibrated or optical magnification, no manufacturer inspection model, and no physical defect detection. Electrical-only faults (open components, wrong values, and similar) are not confirmable under the microscope. Its findings are training evidence, not a repair qualification.
+
+## Network cable tester
+
+The **Network cable tester** (Component drills) reuses the RJ45 continuity model from the repair drill for eight T568B-style wires. Each scenario has a known ground truth:
+
+- **Cable A:** one open wire (wire 3).
+- **Cable B:** wires 3 and 4 are crossed at the far end. Continuity alone reads both as connected; only the far-end pin map reveals the miswire.
+- **Cable C:** wire 6 is uncrimped (not gripped) and wire 8 is open. The continuity result alone cannot separate them, so you must inspect the crimp of wire 6.
+- **Cable D:** a known-good control.
+
+Run the continuity and wire-map test, classify each wire as pass, open, uncrimped, or miswired, and submit the report. The report is verified against ground truth; a wrong submission costs 10 points and is explained. Completion scores 100 minus 10 per wrong submission and is saved under `eml:cable-tester-v1`.
+
+Limitations: no cable length, crosstalk, PoE, link speed, TIA/IEC conformance, or certified tester behavior. The model does not certify a physical cable, connector, or network link.
+
 ## Firmware model and board profiles
 
 `src/lab/firmware.ts` is a small deterministic interpreter for a documented C-like Arduino subset. It does **not** use `eval`, does not execute arbitrary JavaScript, and does not claim AVR, ARM, ESP32, or compiled-firmware emulation.
@@ -131,13 +162,14 @@ The firmware exercise checks inspect actual snapshot state: elapsed simulated ti
 
 ## Component drills
 
-The **Component drills** tab contains five workflows:
+The **Component drills** tab contains six workflows:
 
 - **Sensor & display peripherals:** HC-SR501 motion state, DS3231-style RTC seconds, two-line I²C LCD text, four-line OLED text, TM1637-style numeric text, 4×5 keypad position, offline RFID tag readout, offline SIM800L session state, a local Micro-SD filename list, and a 0–1 kg load-cell/HX711-style voltage mapping.
 - **DC motor & driver:** supply voltage, series resistance, back-EMF, driver enable, and PWM produce a shared-solver current/power result. It does not model torque, speed, commutation, induction, thermal limits, or an exact L298N.
 - **Power converters:** MB102-style output/headroom, generic buck, and generic boost equations with load and efficiency controls. They do not model switching ripple, regulation loops, thermal behavior, or manufacturer efficiency curves.
 - **PC compatibility bench:** generic motherboard/CPU/RAM/cooler/case/PSU/GPU/storage selections produce visible compatibility checks and a simulated POST gate. It does not execute a BIOS or assemble physical hardware; individual PC catalogue parts remain planned.
 - **RJ45 continuity repair:** eight T568B-style destinations, open faults, crimp state, solver-backed continuity readings, and repair actions. It does not certify a physical cable, connector, or network link.
+- **Network cable tester:** see the section below.
 
 The drill controls are local React state; they are not a hardware peripheral or a persistent filesystem.
 

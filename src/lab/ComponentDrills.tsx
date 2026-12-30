@@ -8,13 +8,16 @@ import {
   simulatedSdWrite, testCableWire, type CableState, type PcSelection, type PeripheralId, type PeripheralState,
 } from './models';
 
-type DrillId = 'peripherals' | 'motor' | 'power' | 'pc' | 'cable';
+import { CableTesterBench } from './CableTesterBench';
+
+type DrillId = 'peripherals' | 'motor' | 'power' | 'pc' | 'cable' | 'tester';
 const drills: { id: DrillId; label: string; icon: IconName }[] = [
   { id: 'peripherals', label: 'Sensor & display peripherals', icon: 'chip' },
   { id: 'motor', label: 'DC motor & driver', icon: 'motor' },
   { id: 'power', label: 'Power converters', icon: 'power' },
   { id: 'pc', label: 'PC compatibility bench', icon: 'workshop' },
   { id: 'cable', label: 'RJ45 continuity repair', icon: 'repair' },
+  { id: 'tester', label: 'Network cable tester', icon: 'tester' },
 ];
 
 const peripheralOptions: { id: PeripheralId; label: string; note: string }[] = [
@@ -133,5 +136,5 @@ function CableDrill() {
 
 export function ComponentDrills() {
   const [active, setActive] = useState<DrillId>('peripherals');
-  return <div className="component-drills"><div className="lab-section-heading"><div><span className="eyebrow">COMPONENT DRILLS · LOCAL SIMULATION</span><h2>From peripherals to physical practice</h2><p>Use real state transitions and numerical checks for boards, sensors, displays, motors, power modules, PC assembly, and cable continuity.</p></div><Badge tone="accent">OFFLINE & BEHAVIORAL</Badge></div><div className="drill-layout"><nav className="drill-nav" aria-label="Component drill categories">{drills.map((item) => <button key={item.id} className={active === item.id ? 'active' : ''} onClick={() => setActive(item.id)}><Icon name={item.icon} size={16}/>{item.label}</button>)}</nav><section className="drill-panel">{active === 'peripherals' && <PeripheralDrill/>}{active === 'motor' && <MotorDrill/>}{active === 'power' && <PowerDrill/>}{active === 'pc' && <PcDrill/>}{active === 'cable' && <CableDrill/>}</section></div></div>;
+  return <div className="component-drills"><div className="lab-section-heading"><div><span className="eyebrow">COMPONENT DRILLS · LOCAL SIMULATION</span><h2>From peripherals to physical practice</h2><p>Use real state transitions and numerical checks for boards, sensors, displays, motors, power modules, PC assembly, and cable continuity.</p></div><Badge tone="accent">OFFLINE & BEHAVIORAL</Badge></div><div className="drill-layout"><nav className="drill-nav" aria-label="Component drill categories">{drills.map((item) => <button key={item.id} className={active === item.id ? 'active' : ''} onClick={() => setActive(item.id)}><Icon name={item.icon} size={16}/>{item.label}</button>)}</nav><section className="drill-panel">{active === 'peripherals' && <PeripheralDrill/>}{active === 'motor' && <MotorDrill/>}{active === 'power' && <PowerDrill/>}{active === 'pc' && <PcDrill/>}{active === 'cable' && <CableDrill/>}{active === 'tester' && <CableTesterBench/>}</section></div></div>;
 }

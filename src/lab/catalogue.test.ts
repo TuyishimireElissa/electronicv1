@@ -6,7 +6,7 @@ describe('professional laboratory catalogue', () => {
     expect(CATALOGUE).toHaveLength(111);
     expect(new Set(CATALOGUE.map((entry) => entry.id)).size).toBe(CATALOGUE.length);
     expect(PROFESSIONAL_PATHWAYS).toHaveLength(12);
-    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 44, planned: 59 });
+    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 46, planned: 57 });
   });
 
   it('contains every priority breadboard, tool, component, and embedded item', () => {
@@ -55,7 +55,11 @@ describe('professional laboratory catalogue', () => {
       expect(byId.get(id)?.verification).toMatch(/thermal/);
       expect(byId.get(id)?.simulationLimitations).toMatch(/manufacturer|physical|optical/i);
     }
-    expect(byId.get('instrument-microscope')?.status).toBe('planned');
+    expect(byId.get('instrument-microscope')?.status).toBe('behavioral');
+    expect(byId.get('network-cable-tester')?.status).toBe('behavioral');
+    expect(byId.get('network-cable-tester')?.verification).toMatch(/cableTester\.test\.ts/);
+    expect(byId.get('instrument-microscope')?.verification).toMatch(/microscope\.test\.ts/);
+    expect(byId.get('instrument-microscope')?.simulationLimitations).toMatch(/no calibrated|not calibrated|calibrated/i);
   });
 
   it('keeps exact component variants in their own catalogue category', () => {

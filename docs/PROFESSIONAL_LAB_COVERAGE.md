@@ -2,7 +2,7 @@
 
 This checklist is generated from `src/lab/catalogue.ts`; the catalogue test enforces the entry count, unique IDs, status totals, and verification metadata. Status legend: **F** = functional existing solver/instrument workflow; **B** = explicit behavioral/educational interaction; **P** = planned catalogue/reference only. A planned entry is never represented as an interactive completion.
 
-Audited total: **111 entries — 8 functional, 44 behavioral, 59 planned**. Generic solver support is not promoted to a manufacturer-specific model. Each non-planned row names concrete unit/browser evidence; planned rows are catalogue-only.
+Audited total: **111 entries — 8 functional, 46 behavioral, 57 planned**. Generic solver support is not promoted to a manufacturer-specific model. Each non-planned row names concrete unit/browser evidence; planned rows are catalogue-only.
 
 ## Implemented workflows
 
@@ -152,7 +152,7 @@ Audited total: **111 entries — 8 functional, 44 behavioral, 59 planned**. Gene
 | Entry | Status | Actual coverage and limitation | Verification |
 | --- | --- | --- | --- |
 | RJ45 crimping tool | P | Virtual RJ45 crimping tool catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
-| Network cable tester | P | Virtual Network cable tester catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Network cable tester (two-unit wire map) | B | Test continuity and the far-end wire map for eight RJ45 wires, inspect crimps, and classify open, uncrimped, miswired, or pass states on training cables. Limitation: Training instrument only: continuity uses the RJ45 behavioral solver model and the wire map is a declared destination list. No TIA/IEC conformance, cable length, crosstalk, PoE, link speed, or certified tester behavior is claimed. | src/lab/cableTester.test.ts and tests/browser/cable-tester.spec.ts (continuity readings, far-end map, crimp inspection, classification, and persistence) |
 | Punch-down tool | P | Virtual Punch-down tool catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 | Ethernet training cables | P | Virtual Ethernet training cables catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 | RJ45 continuity and wire-map repair drill | B | Inspect eight T568B-style wire destinations, open faults, and crimp state, then measure and repair the actual wire state. Limitation: Educational wire-map exercise only; no physical crimping, network link, or cable qualification. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (solver continuity and wire-state repair) |
@@ -169,7 +169,7 @@ Audited total: **111 entries — 8 functional, 44 behavioral, 59 planned**. Gene
 | Function generator | F | Generate simulated waveforms for circuit experiments. Limitation: Idealized signal source; not a calibrated arbitrary waveform generator. | src/sim/frequency.test.ts and tests/browser/instruments.spec.ts |
 | Logic analyzer | F | Display thresholded digital transitions from transient solver data. Limitation: Educational analyzer only; the 24 MHz hardware sample-rate claim is withheld. | tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV) |
 | DC power supply | F | Set an educational DC source, output enable, and current limit. Limitation: Not a certified isolated physical bench supply. | tests/browser/instruments.spec.ts (bench supply controls and solver state) |
-| Standalone inspection microscope instrument | P | Catalogue placeholder only; no interactive standalone microscope panel. The Arduino and thermal mission microscopes have separate behavioral zoom/focus controls. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Inspection microscope (standalone bench) | B | Pan, zoom, focus, and light a simplified board; examine sites, label visible findings, and capture evidence frames. Electrical-only faults are flagged for measurement. Limitation: Simplified vector artwork and declared visibility thresholds only. No calibrated optics, lens quality, true depth of field, flux, solder metallurgy, or physical defect detection; electrical faults cannot be confirmed optically. | src/lab/microscope.test.ts and tests/browser/microscope.spec.ts (optics thresholds, labelling, evidence, persistence, and repair-board links) |
 | Component tester | F | Run non-destructive educational component tests. Limitation: Plausible educational results are not manufacturer validation. | src/sim/measurements.test.ts and tests/browser/instruments.spec.ts |
 
 ## Academy pathway coverage

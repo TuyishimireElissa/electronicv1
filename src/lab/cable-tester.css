@@ -1,0 +1,27 @@
+/* Two-unit network cable tester inside Component drills. */
+.cable-tester { min-width: 0; }
+.cable-notice { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 14px; padding: 11px 13px; border: 1px solid rgba(245,189,98,.25); border-radius: 7px; background: rgba(245,189,98,.045); }
+.cable-notice > svg { flex: 0 0 auto; color: var(--orange, #f5bd62); }
+.cable-notice strong { color: var(--text-soft); font-size: 11px; }
+.cable-notice p { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.cable-bench { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(0, 1.25fr); gap: 14px; align-items: start; }
+.cable-panel { padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: rgba(8,18,23,.42); min-width: 0; }
+.cable-toolbar label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 9px; }
+.cable-toolbar select, .cable-report select { width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 5px; background: #0d181f; color: var(--text-soft); font-size: 10px; }
+.cable-toolbar p { margin-top: 7px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.cable-diagram { display: block; width: 100%; max-width: 420px; height: auto; margin: 12px 0; }
+.cable-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.cable-score-line { margin-top: 10px; color: var(--muted); font-size: 10px; }
+.cable-report { width: 100%; border-collapse: collapse; font-size: 10px; }
+.cable-report th, .cable-report td { padding: 6px 7px; border-bottom: 1px solid var(--line-soft, var(--line)); text-align: left; vertical-align: middle; }
+.cable-report thead th { color: var(--faint); font-size: 8px; letter-spacing: .07em; text-transform: uppercase; }
+.cable-report tbody th span { display: inline-block; width: 16px; margin-right: 6px; color: var(--faint); }
+.cable-report td.ok { color: #62e6cf; }
+.cable-report td.warn { color: #ff9d8e; }
+.cable-report tr.wrong { background: rgba(255,111,97,.06); }
+.cable-wrong { display: block; margin-top: 3px; color: #ff9d8e; font-size: 8px; }
+.cable-note { margin-top: 10px; color: var(--faint); font-size: 9px; line-height: 1.45; }
+.cable-message { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.cable-message.success { border-color: rgba(98,230,207,.45); color: #bff5ea; background: rgba(98,230,207,.06); }
+.cable-message > svg { flex: 0 0 auto; margin-top: 2px; }
+@media (max-width: 900px) { .cable-bench { grid-template-columns: minmax(0, 1fr); } }
