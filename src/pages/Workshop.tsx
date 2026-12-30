@@ -10,6 +10,8 @@ import { Icon } from '../components/Icon';
 import { Badge, Button, Modal } from '../components/ui';
 import { DeviceIllustration } from '../components/repair/DeviceIllustration';
 import { WorkshopScene, type WorkshopStage, type WorkshopTool } from '../components/game/WorkshopScene';
+import { MouseRepairBench } from '../components/game/MouseRepairBench';
+import { isMouseIndicatorMission } from '../game/mouseRepair';
 import { FEATURED_MISSION_IDS, WORKSHOP_ORDERS, WORKSHOP_UPGRADES, careerLevel, careerLevelProgress, isOrderComplete, orderForMission, ownedUpgrade, playWorkshopCue, rewardForMission } from '../game/career';
 import { measureResistance, measureVoltage } from '../sim/measurements';
 import { simulateCircuit } from '../sim/solver';
@@ -104,7 +106,9 @@ export function Workshop() {
     <div className="game-current-bench"><div className="project-identity"><span className="eyebrow">CURRENT CIRCUIT · SAVED LOCALLY</span><strong>{circuit.name}</strong></div><div><Button variant="ghost" icon="academy" onClick={() => navigate('academy')}>Guided lab</Button><Button variant="subtle" icon="circuit" onClick={() => navigate('studio')}>Open circuit studio</Button></div></div>
     <div className="game-layout">
       <div className="game-main-column">
-        <WorkshopScene device={selected.device} displayName={order?.deviceLabel ?? selected.device} circuit={selected.circuit} stage={stage} onStageChange={setStage} tool={tool} onToolChange={changeTool} probeA={previewProbeA} probeB={previewProbeB} onTestPoint={placePreviewProbe} onSoldering={() => beginRepair('career')} onSchematic={() => setSchematicOpen(true)} className="game-scene" />
+        {isMouseIndicatorMission(selected)
+          ? <MouseRepairBench mission={selected} circuit={selected.circuit} simulation={previewSimulation} stage={stage} onStageChange={setStage} tool={tool} onToolChange={changeTool} probeA={previewProbeA} probeB={previewProbeB} onTestPoint={placePreviewProbe} onSoldering={() => beginRepair('career')} onSchematic={() => setSchematicOpen(true)} displayName={order?.deviceLabel ?? selected.device} className="game-scene" />
+          : <WorkshopScene device={selected.device} displayName={order?.deviceLabel ?? selected.device} circuit={selected.circuit} stage={stage} onStageChange={setStage} tool={tool} onToolChange={changeTool} probeA={previewProbeA} probeB={previewProbeB} onTestPoint={placePreviewProbe} onSoldering={() => beginRepair('career')} onSchematic={() => setSchematicOpen(true)} className="game-scene" />}
         <section className="order-tray" aria-label="Featured customer orders"><div className="order-tray-heading"><div><span className="eyebrow">INCOMING WORK</span><h2>Choose a device</h2></div><span>3 featured orders · more in Repair missions</span></div><div className="order-card-grid">{featuredMissions.map((mission) => { const item = orderForMission(mission.id); const complete = isOrderComplete(profile, mission.id); return <button key={mission.id} className={`order-card ${selected.id === mission.id ? 'active' : ''} ${complete ? 'complete' : ''}`} data-order={mission.id} onClick={() => selectOrder(mission)}><span className="order-card-icon"><Icon name={mission.device === 'Computer mouse' ? 'mouse' : mission.device === 'Speaker' ? 'speaker' : 'chip'} size={23}/></span><span><small>{item?.customer ?? 'Walk-in customer'}</small><strong>{item?.deviceLabel ?? mission.device}</strong><em>{mission.title}</em></span><span className="order-card-reward"><b>{item?.credits ?? rewardForMission(mission)} cr</b>{complete ? <Icon name="check" size={15}/> : <Icon name="arrow" size={15}/>}</span></button>; })}</div></section>
       </div>
       <aside className="game-order-panel">

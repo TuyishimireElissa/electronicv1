@@ -254,3 +254,37 @@
   .scene-component.faulty, .scene-screwdriver, .scene-soldering, .scene-drawer { animation: none; }
   .scene-svg, .device-casing, .order-card, .scene-tool-rail button { transition: none; }
 }
+
+/* Mouse teardown bench (MouseRepairBench): interactive joints, pads and dock. */
+.mouse-bench-svg [role="button"] { cursor: pointer; outline: none; }
+.mouse-bench-svg [role="button"]:focus-visible { filter: drop-shadow(0 0 4px #fff1b8); }
+.mouse-bench-svg .mouse-joint:hover circle, .mouse-bench-svg .mouse-joint:focus-visible circle { stroke: #fff1b8; stroke-width: 2.5; }
+.mouse-bench-svg .mouse-joint-group.open.cracked .mouse-joint text { fill: #ff9b78; }
+.mouse-bench-svg .mouse-pad:hover circle:first-child, .mouse-bench-svg .mouse-pad:focus-visible circle:first-child { stroke: #fff1b8; stroke-width: 3; }
+.mouse-bench-svg .mouse-part-missing { opacity: .85; }
+.mouse-bench-dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; padding: 10px 11px; border-top: 1px solid #29413f; background: #0e191f; }
+.mouse-bench-dock section { min-width: 0; padding: 9px 10px; border: 1px solid #2a4544; border-radius: 7px; background: #13232a; }
+.mouse-bench-dock .eyebrow { display: block; margin-bottom: 6px; color: #8fb1a8; font-size: 8px; letter-spacing: .1em; }
+.mouse-bench-checklist ol { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.mouse-bench-checklist li { display: flex; align-items: center; gap: 7px; color: #7c978d; font-size: 10px; line-height: 1.3; }
+.mouse-bench-checklist li > span { display: grid; place-items: center; width: 17px; height: 17px; flex: 0 0 auto; border: 1px solid currentColor; border-radius: 50%; font-size: 9px; }
+.mouse-bench-checklist li.done { color: var(--accent); }
+.mouse-bench-checklist li.next { color: var(--game-gold); font-weight: 650; }
+.mouse-bench-readings { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.mouse-bench-readings > div { display: grid; gap: 2px; min-width: 0; padding: 7px; border-radius: 5px; background: #0b161b; }
+.mouse-bench-readings small { color: #7b9a8e; font-size: 8px; letter-spacing: .08em; }
+.mouse-bench-readings strong { color: #e5d39b; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mouse-bench-readings span { overflow: hidden; color: #8ba99b; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.mouse-bench-note { min-height: 2.6em; margin-top: 8px; color: #c4dcd0; font-size: 10px; line-height: 1.45; }
+.mouse-bench-heat { display: grid; gap: 4px; margin-top: 6px; color: #ffb36b; font-size: 9px; }
+.mouse-bench-heat i { display: block; height: 4px; border-radius: 3px; background: linear-gradient(90deg, #ff8a3d, #ffd36b); transform-origin: left; animation: mouse-heat linear forwards; }
+@keyframes mouse-heat { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.mouse-bench-actions p { margin: 0 0 7px; color: #a9c6b9; font-size: 10px; line-height: 1.4; }
+.mouse-action { display: block; width: 100%; margin-bottom: 6px; padding: 7px 8px; border: 1px solid #5a7f72; border-radius: 5px; background: #1a3031; color: #e1eee5; font-size: 10px; text-align: left; cursor: pointer; }
+.mouse-action:hover, .mouse-action:focus-visible { border-color: var(--game-gold); color: var(--game-gold); outline: none; }
+.mouse-action.ghost { border-color: #3d5a53; background: transparent; color: #9fbfb2; }
+.mouse-action.ghost[aria-pressed="true"] { border-color: #ff9b78; color: #ffb9a6; }
+.mouse-joint-focus { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.mouse-joint-focus button { min-width: 36px; padding: 4px 6px; border: 1px solid #36504f; border-radius: 4px; background: #17282c; color: #a7c4b5; font-size: 9px; cursor: pointer; }
+.mouse-joint-focus button.active, .mouse-joint-focus button:hover { border-color: var(--game-gold); color: var(--game-gold); }
+@media (max-width: 900px) { .mouse-bench-dock { grid-template-columns: minmax(0, 1fr); } }

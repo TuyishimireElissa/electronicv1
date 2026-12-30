@@ -138,6 +138,7 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 
 ## Release notes — 1.2.0
 
+- Added the interactive 2.5D computer-mouse teardown for the indicator-LED order: open the enclosure, inspect joints with camera zoom, place probes on the live board, diagnose, desolder and fit a replacement LED (orientation matters), reflow open joints with the virtual iron, and verify through the existing solver check. The schematic view, lessons, and progress are preserved. The bench is SVG illustration, not a 3D engine or physical teardown.
 - Added the interactive KADA 878D and 8586 behavioral hot-air/soldering bench with microscope inspection, guided mouse-indicator and failed-LED missions, thermal/airflow controls, safe handling, cooling, replacement/reflow, scoring, persistent local progress, and existing repair verification.
 - Added responsive thermal scene/workspace styling, versioned mission import/export and schematic handoff, honest behavioural catalogue statuses, focused unit/browser coverage, and an offline Windows package rebuild.
 - Added the standalone behavioral inspection microscope (pan, zoom, focus, light modes, evidence capture, and guided surveys linked to the thermal repair boards) and the two-unit network cable tester (continuity, far-end wire map, and crimp inspection). Calibrated optical magnification, physical Windows launch, remote CI, and hardware repair qualification remain outside this local result.
@@ -217,11 +218,11 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
 
-- `npm test -- --reporter=dot`: **34 test files, 298 tests passed**.
+- `npm test -- --reporter=dot`: **37 test files, 331 tests passed**.
 - `npm run typecheck`: **passed**.
-- `npm run build`: **passed** (106 modules transformed; Vite production bundle).
-- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1 --reporter=line`: **41 serial Playwright tests passed**, including both thermal missions and the offline `file://` startup/save/restore spec. No browser console errors or uncaught exceptions were reported by the final specs.
-- `npm run release:windows`: **passed** as part of the browser pretest. The five-file ZIP passed `unzip -t`; the self-contained offline HTML is **980,255 bytes**, and the ZIP is **273,167 bytes**. ZIP SHA-256: `429eaf96d8442eb35717632240eab4596de1e93f88669b8ca232d61e57e6576a`.
+- `npm run build`: **passed** (116 modules transformed; Vite production bundle).
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1 --reporter=line`: **50 serial Playwright tests passed**, including the mouse teardown workflow, both thermal missions, and the offline `file://` startup/save/restore spec. No browser console errors or uncaught exceptions were reported by the final specs.
+- `npm run release:windows`: **passed** as part of the browser pretest. The five-file ZIP passed `unzip -t`; the self-contained offline HTML is **1,071,723 bytes**, and the ZIP is **297,276 bytes**. ZIP SHA-256: `8ca876c147623ecf7f444491a1e342cdc6d6144191f047dcfea647d3b951da94`.
 - Fresh thermal desktop and 390 px screenshots were inspected: `.arena/thermal-start-desktop.png`, `.arena/thermal-active-desktop.png`, and `.arena/thermal-active-mobile.png`. The mobile capture reported **0 px horizontal document overflow**. The scenes remain simplified illustrations; no physical Windows desktop execution or hardware validation is claimed.
 - The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact. **No remote CI was run in this session, and the Windows launcher probe was not executed locally.**
 

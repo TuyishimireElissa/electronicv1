@@ -8,7 +8,7 @@ import { playWorkshopCue, ownedUpgrade, type WorkshopCue } from '../../game/care
 export type WorkshopStage = 'intake' | 'exterior' | 'enclosure' | 'pcb' | 'diagnose' | 'repair' | 'test' | 'complete';
 export type WorkshopTool = 'inspect' | 'probe-a' | 'probe-b' | 'screwdriver' | 'solder' | 'meter';
 
-const STAGES: { id: WorkshopStage; label: string; short: string }[] = [
+export const STAGES: { id: WorkshopStage; label: string; short: string }[] = [
   { id: 'intake', label: 'Receive device', short: 'Intake' },
   { id: 'exterior', label: 'Inspect exterior', short: 'Exterior' },
   { id: 'enclosure', label: 'Open enclosure', short: 'Open case' },
@@ -17,7 +17,7 @@ const STAGES: { id: WorkshopStage; label: string; short: string }[] = [
   { id: 'repair', label: 'Remove / replace / solder', short: 'Repair' },
   { id: 'test', label: 'Test & collect payment', short: 'Test' },
 ];
-const TOOLS: { id: WorkshopTool; label: string; icon: 'search' | 'cursor' | 'meter' | 'repair' | 'bolt' | 'instrument' }[] = [
+export const TOOLS: { id: WorkshopTool; label: string; icon: 'search' | 'cursor' | 'meter' | 'repair' | 'bolt' | 'instrument' }[] = [
   { id: 'inspect', label: 'Inspect', icon: 'search' },
   { id: 'probe-a', label: 'Probe A', icon: 'cursor' },
   { id: 'probe-b', label: 'Probe B', icon: 'meter' },

@@ -8,6 +8,8 @@ import type { DiagnosisEvaluation } from '../sim/diagnosis';
 import type { RepairMission } from '../sim/types';
 import { DeviceIllustration } from '../components/repair/DeviceIllustration';
 import { WorkshopScene, type WorkshopStage, type WorkshopTool } from '../components/game/WorkshopScene';
+import { MouseRepairBench } from '../components/game/MouseRepairBench';
+import { isMouseIndicatorMission } from '../game/mouseRepair';
 import { rewardForMission, orderForMission, playWorkshopCue } from '../game/career';
 import { SolderingStation } from '../components/repair/SolderingStation';
 import { DiagnosisCheck } from '../components/repair/DiagnosisCheck';
@@ -17,7 +19,7 @@ import { Icon } from '../components/Icon';
 import { Badge, Button, Modal } from '../components/ui';
 
 export function RepairWorkshop() {
-  const { missionId, activeMission: savedMission, missionMode, setMissionMode, startMission, exitMission, circuit, progress, completeMission, addXp, awardCareerRepair, profile, settings, navigate, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
+  const { missionId, activeMission: savedMission, missionMode, setMissionMode, startMission, exitMission, circuit, updateCircuit, progress, completeMission, addXp, awardCareerRepair, profile, settings, navigate, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
   const [selectedId, setSelectedId] = useState(missionId ?? MISSIONS[0].id);
   const [solderingOpen, setSolderingOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -123,7 +125,9 @@ export function RepairWorkshop() {
 
       <section className="repair-device-panel">
         <div className="repair-device-title"><div><span className="eyebrow">ACTIVE MISSION · {activeMission.difficulty.toUpperCase()}</span><h2>{activeMission.title}</h2><p>{activeMission.device}</p></div><Badge tone={revealed ? 'warning' : 'neutral'}>{revealed ? 'FAULTS REVEALED' : 'FAULTS HIDDEN'}</Badge></div>
-        <WorkshopScene device={activeMission.device} displayName={orderForMission(activeMission.id)?.deviceLabel ?? activeMission.device} circuit={circuit} stage={stage} onStageChange={setStage} tool={tool} onToolChange={setTool} probeA={probeA} probeB={probeB} onTestPoint={setTestPoint} onSoldering={() => setSolderingOpen(true)} onSchematic={() => setSchematicOpen(true)} showFault={revealed || Boolean(verification && !verification.passed)} faults={[activeMission.fault, ...(activeMission.additionalFaults ?? [])]} className="repair-scene" />
+        {isMouseIndicatorMission(activeMission)
+          ? <MouseRepairBench mission={activeMission} circuit={circuit} simulation={activeSimulation} stage={stage} onStageChange={setStage} tool={tool} onToolChange={setTool} probeA={probeA} probeB={probeB} onTestPoint={setTestPoint} onCircuitChange={updateCircuit} onSoldering={() => setSolderingOpen(true)} onSchematic={() => setSchematicOpen(true)} diagnosisPassed={Boolean(diagnosis?.passed)} verification={verification} showFault={revealed || Boolean(verification && !verification.passed)} displayName={orderForMission(activeMission.id)?.deviceLabel ?? activeMission.device} className="repair-scene" />
+          : <WorkshopScene device={activeMission.device} displayName={orderForMission(activeMission.id)?.deviceLabel ?? activeMission.device} circuit={circuit} stage={stage} onStageChange={setStage} tool={tool} onToolChange={setTool} probeA={probeA} probeB={probeB} onTestPoint={setTestPoint} onSoldering={() => setSolderingOpen(true)} onSchematic={() => setSchematicOpen(true)} showFault={revealed || Boolean(verification && !verification.passed)} faults={[activeMission.fault, ...(activeMission.additionalFaults ?? [])]} className="repair-scene" />}
         <div className="symptom-card"><Icon name="warning" size={18} /><div><span>REPORTED SYMPTOM</span><p>{activeMission.symptom}</p></div></div>
         <div className="repair-device-actions"><Button variant="primary" icon="repair" onClick={() => setSolderingOpen(true)}>Open soldering station</Button><Button variant="subtle" icon="circuit" onClick={() => navigate('studio')}>Open in circuit studio</Button><Button variant="subtle" icon="reset" onClick={randomize}>New randomized fault</Button><Button variant="ghost" icon="hint" onClick={toggleRevealed}>{revealed ? 'Hide faults' : 'Reveal faults (practice)'}</Button></div>
         {revealed && <div className="fault-reveal"><Icon name="info" size={15} /><span><strong>Injected faults ({injectedFaults.length}):</strong> {injectedFaults.map((fault) => fault.description).join(' ')}</span></div>}
