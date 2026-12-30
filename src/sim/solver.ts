@@ -1,0 +1,1030 @@
+import { getComponentDefinition } from './library';
+import { buildNetlist, cloneCircuit, componentVoltage, getNetForPin, parseEngineering, pinKey, validateCircuit, type Netlist } from './circuit';
+import type {
+  AcPoint, AcResult, Circuit, CircuitComponent, Diagnostic, OperatingPoint, PinRef, SimulationOptions, SimulationResult,
+  TransientResult,
+} from './types';
+
+const GMIN = 1e-12;
+const MAX_ITERATIONS = 100;
+const LOGIC_TYPES = new Set(['logic-and', 'logic-or', 'logic-not', 'logic-xor', 'logic-nand', 'logic-nor']);
+
+export class CircuitSimulationError extends Error {
+  diagnostics: Diagnostic[];
+  constructor(message: string, diagnostics: Diagnostic[] = []) {
+    super(message);
+    this.name = 'CircuitSimulationError';
+    this.diagnostics = diagnostics;
+  }
+}
+
+type Mode = 'dc' | 'tran' | 'ac';
+type BranchKind = 'voltage' | 'inductor' | 'capacitor' | 'opamp' | 'logic' | 'dff-q' | 'dff-qbar' | 'timer' | 'sensor' | 'usb';
+
+interface BranchSpec {
+  key: string;
+  component: CircuitComponent;
+  kind: BranchKind;
+  plus: PinRef;
+  minus?: PinRef;
+}
+
+interface CapacitorState { v: number; i: number }
+interface InductorState { v: number; i: number }
+interface PreviousState {
+  x: number[];
+  nodeVoltages: Record<string, number>;
+  capacitors: Record<string, CapacitorState>;
+  inductors: Record<string, InductorState>;
+  digitalStates: Record<string, boolean>;
+}
+
+interface System {
+  circuit: Circuit;
+  netlist: Netlist;
+  mode: Mode;
+  time: number;
+  frequency: number;
+  previous: PreviousState;
+  nodeIndex: Map<string, number>;
+  branchIndex: Map<string, number>;
+  branches: BranchSpec[];
+  size: number;
+  A: number[][];
+  b: number[];
+}
+
+interface SolvedSystem {
+  system: System;
+  x: number[];
+  point: OperatingPoint;
+}
+
+const zeros = (size: number): number[] => Array.from({ length: size }, () => 0);
+const matrix = (size: number): number[][] => Array.from({ length: size }, () => zeros(size));
+const numberParam = (component: CircuitComponent, key: string, fallback = 0): number => {
+  const value = parseEngineering(component.params[key]);
+  return Number.isFinite(value) ? value : fallback;
+};
+const booleanParam = (component: CircuitComponent, key: string, fallback = false): boolean => {
+  const value = component.params[key];
+  return typeof value === 'boolean' ? value : fallback;
+};
+const stringParam = (component: CircuitComponent, key: string, fallback = ''): string => typeof component.params[key] === 'string' ? String(component.params[key]) : fallback;
+const ref = (component: CircuitComponent, pin: string): PinRef => ({ componentId: component.id, pin });
+
+function makePrevious(circuit: Circuit, netlist: Netlist): PreviousState {
+  return { x: [], nodeVoltages: {}, capacitors: {}, inductors: {}, digitalStates: Object.fromEntries(circuit.components.filter((component) => component.type === 'd-flipflop').map((component) => [component.id, booleanParam(component, 'state')])) };
+}
+
+function branchSpecs(circuit: Circuit, mode: Mode): BranchSpec[] {
+  const specs: BranchSpec[] = [];
+  for (const component of circuit.components) {
+    const add = (key: string, kind: BranchKind, plusPin: string, minusPin?: string) => specs.push({
+      key, kind, component, plus: ref(component, plusPin), minus: minusPin ? ref(component, minusPin) : undefined,
+    });
+    switch (component.type) {
+      case 'dc-source': case 'ac-source': case 'pulse-source': add('main', 'voltage', '+', '-'); break;
+      case 'usb': add('main', 'usb', 'VBUS', 'GND'); break;
+      case 'inductor': add('main', 'inductor', '1', '2'); break;
+      case 'capacitor': if (mode !== 'dc') add('main', 'capacitor', '1', '2'); break;
+      case 'opamp': add('main', 'opamp', 'OUT'); break;
+      case 'd-flipflop':
+        add('Q', 'dff-q', 'Q');
+        add('Qbar', 'dff-qbar', 'Qbar');
+        break;
+      case 'timer-555': add('main', 'timer', 'OUT'); break;
+      case 'temperature-sensor': add('main', 'sensor', 'OUT'); break;
+      default:
+        if (LOGIC_TYPES.has(component.type)) add('main', 'logic', 'Y');
+    }
+  }
+  return specs;
+}
+
+function waveformValue(component: CircuitComponent, time: number, mode: Mode): number {
+  const enabled = booleanParam(component, 'enabled', true);
+  if (!enabled) return 0;
+  const amplitude = numberParam(component, 'amplitude', numberParam(component, 'voltage', 0));
+  const offset = numberParam(component, 'offset', 0);
+  const frequency = Math.max(1e-9, numberParam(component, 'frequency', 1000));
+  const phase = (numberParam(component, 'phase', 0) * Math.PI) / 180;
+  const angle = 2 * Math.PI * frequency * time + phase;
+  if (component.type === 'dc-source') return numberParam(component, 'voltage', 0);
+  if (component.type === 'usb') return numberParam(component, 'voltage', 5);
+  if (component.type === 'ac-source') {
+    if (mode === 'dc') return numberParam(component, 'dc', offset);
+    if (mode === 'ac') return amplitude * Math.cos(phase);
+    const waveform = stringParam(component, 'waveform', 'sine');
+    const cycle = ((angle / (2 * Math.PI)) % 1 + 1) % 1;
+    if (waveform === 'square') return offset + (cycle < 0.5 ? amplitude : -amplitude);
+    if (waveform === 'triangle') return offset + amplitude * (4 * Math.abs(cycle - 0.5) - 1);
+    return offset + amplitude * Math.sin(angle);
+  }
+  if (component.type === 'pulse-source') {
+    if (mode === 'dc') return offset;
+    if (mode === 'ac') return amplitude * Math.cos(phase);
+    const duty = Math.min(99, Math.max(1, numberParam(component, 'duty', 50))) / 100;
+    const cycle = ((angle / (2 * Math.PI)) % 1 + 1) % 1;
+    return offset + (cycle < duty ? amplitude : 0);
+  }
+  return 0;
+}
+
+function resistanceOf(component: CircuitComponent): number {
+  if (booleanParam(component, 'open')) return Number.POSITIVE_INFINITY;
+  if (booleanParam(component, 'short')) return 0.001;
+  if (component.type === 'switch') return booleanParam(component, 'closed', true) ? Math.max(1e-6, numberParam(component, 'resistance', 0.05)) : Number.POSITIVE_INFINITY;
+  if (component.type === 'fuse') return booleanParam(component, 'blown') ? Number.POSITIVE_INFINITY : Math.max(1e-6, numberParam(component, 'resistance', 0.1));
+  if (component.type === 'thermistor') {
+    const r25 = Math.max(1e-9, numberParam(component, 'resistance', 10000));
+    const beta = numberParam(component, 'beta', 3950);
+    const temperature = numberParam(component, 'temperature', 25) + 273.15;
+    return r25 * Math.exp(beta * (1 / temperature - 1 / 298.15));
+  }
+  return Math.max(1e-9, numberParam(component, 'resistance', component.type === 'resistor' ? 1000 : 1));
+}
+
+function addConductance(system: System, a: string | undefined, b: string | undefined, conductance: number): void {
+  if (!Number.isFinite(conductance) || conductance === 0) return;
+  const ai = a ? system.nodeIndex.get(a) : undefined;
+  const bi = b ? system.nodeIndex.get(b) : undefined;
+  if (ai !== undefined) system.A[ai][ai] += conductance;
+  if (bi !== undefined) system.A[bi][bi] += conductance;
+  if (ai !== undefined && bi !== undefined) {
+    system.A[ai][bi] -= conductance;
+    system.A[bi][ai] -= conductance;
+  }
+}
+
+function addCurrentSource(system: System, a: string | undefined, b: string | undefined, current: number): void {
+  // Current leaves terminal a and enters terminal b.
+  const ai = a ? system.nodeIndex.get(a) : undefined;
+  const bi = b ? system.nodeIndex.get(b) : undefined;
+  if (ai !== undefined) system.b[ai] -= current;
+  if (bi !== undefined) system.b[bi] += current;
+}
+
+function netOf(system: System, pin: PinRef | undefined): string | undefined {
+  if (!pin) return undefined;
+  return system.netlist.pinNets[pinKey(pin)];
+}
+
+function addBranchKCL(system: System, spec: BranchSpec, branch: number): void {
+  const plus = system.nodeIndex.get(netOf(system, spec.plus) ?? '');
+  const minus = system.nodeIndex.get(netOf(system, spec.minus) ?? '');
+  if (plus !== undefined) system.A[plus][branch] += 1;
+  if (minus !== undefined) system.A[minus][branch] -= 1;
+}
+
+function addBranchVoltageEquation(system: System, spec: BranchSpec, branch: number, value: number): void {
+  const plus = system.nodeIndex.get(netOf(system, spec.plus) ?? '');
+  const minus = system.nodeIndex.get(netOf(system, spec.minus) ?? '');
+  if (plus !== undefined) system.A[branch][plus] += 1;
+  if (minus !== undefined) system.A[branch][minus] -= 1;
+  system.b[branch] = value;
+}
+
+function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: number, previous: PreviousState, frequency = 1000): System {
+  const nodeIndex = new Map<string, number>();
+  netlist.nodes.forEach((node, index) => nodeIndex.set(node, index));
+  const branches = branchSpecs(circuit, mode);
+  const branchIndex = new Map<string, number>();
+  branches.forEach((spec, index) => branchIndex.set(`${spec.component.id}:${spec.key}`, nodeIndex.size + index));
+  const size = nodeIndex.size + branches.length;
+  const system: System = { circuit, netlist, mode, time, frequency, previous, nodeIndex, branchIndex, branches, size, A: matrix(size), b: zeros(size) };
+
+  // A tiny conductance to ground is the usual SPICE gmin stabilization. It
+  // makes disconnected nodes solvable while remaining five orders of magnitude
+  // below ordinary educational circuit currents.
+  for (const index of nodeIndex.values()) system.A[index][index] += GMIN;
+
+  for (const component of circuit.components) {
+    const definition = getComponentDefinition(component.type);
+    const net = (pin: string) => netlist.pinNets[pinKey(ref(component, pin))];
+    switch (component.type) {
+      case 'resistor': case 'connector': case 'switch': case 'fuse': case 'thermistor': case 'speaker': case 'lamp': {
+        const resistance = resistanceOf(component);
+        addConductance(system, net('1'), net('2'), Number.isFinite(resistance) ? 1 / resistance : 0);
+        break;
+      }
+      case 'potentiometer': {
+        const total = Math.max(1e-9, numberParam(component, 'resistance', 10000));
+        const wiper = Math.min(100, Math.max(0, numberParam(component, 'wiper', 50))) / 100;
+        addConductance(system, net('1'), net('2'), 1 / Math.max(1e-9, total * wiper));
+        addConductance(system, net('2'), net('3'), 1 / Math.max(1e-9, total * (1 - wiper)));
+        break;
+      }
+      case 'current-source': {
+        const current = booleanParam(component, 'enabled', true) ? numberParam(component, 'current', 0) : 0;
+        addCurrentSource(system, net('+'), net('-'), mode === 'ac' ? 0 : current);
+        break;
+      }
+      // Dynamic elements and independent/dependent sources are stamped as
+      // branch equations below. Nonlinear terminal currents are stamped during
+      // Newton iteration.
+      default: break;
+    }
+    // Keep the definition lookup explicit: it validates component types even
+    // when a component has no linear stamp.
+    void definition;
+  }
+
+  branches.forEach((spec) => {
+    const branch = branchIndex.get(`${spec.component.id}:${spec.key}`)!;
+    addBranchKCL(system, spec, branch);
+    const component = spec.component;
+    const plusNet = netOf(system, spec.plus);
+    const minusNet = netOf(system, spec.minus);
+    const plusIndex = plusNet ? system.nodeIndex.get(plusNet) : undefined;
+    const minusIndex = minusNet ? system.nodeIndex.get(minusNet) : undefined;
+    const setEquation = (branchCoefficient: number, value: number) => {
+      if (plusIndex !== undefined) system.A[branch][plusIndex] += 1;
+      if (minusIndex !== undefined) system.A[branch][minusIndex] -= 1;
+      system.A[branch][branch] += branchCoefficient;
+      system.b[branch] = value;
+    };
+
+    switch (spec.kind) {
+      case 'voltage':
+        setEquation(0, mode === 'ac' && component.type === 'dc-source' ? 0 : waveformValue(component, time, mode));
+        break;
+      case 'usb':
+        setEquation(0, mode === 'ac' || !booleanParam(component, 'enabled', true) ? 0 : numberParam(component, 'voltage', 5));
+        break;
+      case 'inductor': {
+        const resistance = Math.max(0, numberParam(component, 'resistance', 0));
+        if (mode === 'dc') {
+          setEquation(-resistance, 0);
+        } else if (mode === 'tran') {
+          const inductance = Math.max(1e-15, numberParam(component, 'inductance', 0.01));
+          const dt = previous.x.length ? Math.max(1e-15, time - (previous as PreviousState & { time?: number }).time!) : 1e-6;
+          // The actual timestep is carried by the transient runner through the
+          // state below; this fallback is replaced there for the first step.
+          const step = Math.max(1e-15, (previous as PreviousState & { dt?: number }).dt ?? dt);
+          const a = (2 * inductance) / step;
+          const state = previous.inductors[component.id] ?? { v: 0, i: 0 };
+          setEquation(-(resistance + a), -state.v + (resistance - a) * state.i);
+        } else {
+          // AC systems use a complex stamp in solveAcFrequency; this real
+          // placeholder is never used for an AC result.
+          setEquation(-resistance, 0);
+        }
+        break;
+      }
+      case 'capacitor': {
+        const capacitance = Math.max(1e-15, numberParam(component, 'capacitance', 1e-6));
+        const esr = Math.max(0, numberParam(component, 'esr', 0));
+        if (mode === 'tran') {
+          const step = Math.max(1e-15, (previous as PreviousState & { dt?: number }).dt ?? 1e-6);
+          const h = step / (2 * capacitance);
+          const state = previous.capacitors[component.id] ?? { v: 0, i: 0 };
+          setEquation(-(esr + h), state.v + h * state.i);
+        } else {
+          setEquation(-(esr + 1 / (2 * Math.PI * frequency * capacitance)), 0);
+        }
+        break;
+      }
+      case 'dff-q': case 'dff-qbar': {
+        const high = numberParam(component, 'high', 5);
+        const low = numberParam(component, 'low', 0);
+        const state = previous.digitalStates[component.id] ?? booleanParam(component, 'state');
+        const value = spec.kind === 'dff-q' ? (state ? high : low) : (state ? low : high);
+        setEquation(0, mode === 'ac' ? 0 : value);
+        break;
+      }
+      case 'timer': {
+        const high = numberParam(component, 'high', 5);
+        const low = numberParam(component, 'low', 0);
+        const frequency = Math.max(1e-9, numberParam(component, 'frequency', 1000));
+        const cycle = ((time * frequency) % 1 + 1) % 1;
+        setEquation(0, mode === 'ac' ? 0 : cycle < 0.5 ? high : low);
+        break;
+      }
+      case 'sensor':
+        setEquation(0, mode === 'ac' ? 0 : numberParam(component, 'offset', 0) + numberParam(component, 'scale', 0.01) * numberParam(component, 'temperature', 25));
+        break;
+      case 'opamp': case 'logic':
+        // These equations depend on other node voltages and are added by the
+        // nonlinear residual evaluator.
+        break;
+    }
+  });
+  return system;
+}
+
+function safeExp(value: number): number {
+  return Math.exp(Math.max(-60, Math.min(60, value)));
+}
+
+function diodeCurrent(component: CircuitComponent, voltage: number): number {
+  if (booleanParam(component, 'open')) return 0;
+  if (booleanParam(component, 'short')) return voltage / 0.001;
+  const vf = Math.max(0.05, numberParam(component, 'vf', component.type === 'led' ? 2 : 0.7));
+  const rd = Math.max(0.001, numberParam(component, 'rd', component.type === 'led' ? 15 : 5));
+  const thermal = component.type === 'led' ? 0.12 : 0.025;
+  const kneeCurrent = 1e-6;
+  const saturation = kneeCurrent / Math.max(1e-12, safeExp(vf / thermal) - 1);
+  if (component.type === 'zener') {
+    const vz = Math.max(0.1, numberParam(component, 'vz', 5.1));
+    const rz = Math.max(0.001, numberParam(component, 'rz', 8));
+    if (voltage < -vz) return -saturation + (voltage + vz) / rz;
+  }
+  if (voltage < vf) return saturation * (safeExp(voltage / thermal) - 1);
+  return kneeCurrent + (voltage - vf) / rd;
+}
+
+function terminalCurrents(component: CircuitComponent, voltages: number[]): number[] {
+  const type = component.type;
+  if (type === 'diode' || type === 'led' || type === 'zener') {
+    const current = diodeCurrent(component, voltages[0] - voltages[1]);
+    return [current, -current];
+  }
+  if (type === 'bjt-npn' || type === 'bjt-pnp') {
+    if (booleanParam(component, 'open')) return [0, 0, 0];
+    const npn = type === 'bjt-npn';
+    const vbe = npn ? voltages[1] - voltages[2] : voltages[2] - voltages[1];
+    const vce = npn ? voltages[0] - voltages[2] : voltages[2] - voltages[0];
+    const beta = Math.max(1, numberParam(component, 'beta', 100));
+    const saturation = Math.max(0.01, numberParam(component, 'saturation', 0.2));
+    const base = 1e-14 * (safeExp(vbe / 0.025) - 1);
+    const collector = beta * base * (vce <= 0 ? 0 : vce < saturation ? vce / saturation : 1);
+    return npn ? [collector, base, -collector - base] : [-collector, -base, collector + base];
+  }
+  if (type === 'mosfet-n' || type === 'mosfet-p') {
+    if (booleanParam(component, 'open')) return [0, 0, 0];
+    const nChannel = type === 'mosfet-n';
+    const vgs = nChannel ? voltages[1] - voltages[2] : voltages[2] - voltages[1];
+    const vds = nChannel ? voltages[0] - voltages[2] : voltages[2] - voltages[0];
+    const threshold = Math.max(0.01, numberParam(component, 'threshold', 2));
+    const k = Math.max(1e-9, numberParam(component, 'transconductance', 0.02));
+    let drain = 0;
+    if (vgs > threshold && vds > 0) {
+      const overdrive = vgs - threshold;
+      drain = vds < overdrive ? k * (overdrive * vds - 0.5 * vds * vds) : 0.5 * k * overdrive * overdrive;
+    }
+    return nChannel ? [drain, 0, -drain] : [-drain, 0, drain];
+  }
+  if (type === 'relay') {
+    const coilResistance = Math.max(0.001, numberParam(component, 'coilResistance', 400));
+    const pickup = Math.max(0.01, numberParam(component, 'pickupVoltage', 2.5));
+    const contactResistance = Math.max(0.001, numberParam(component, 'contactResistance', 0.1));
+    const coilVoltage = voltages[0] - voltages[1];
+    const coilCurrent = coilVoltage / coilResistance;
+    const contactCurrent = (voltages[2] - voltages[3]) / (Math.abs(coilVoltage) >= pickup ? contactResistance : 1e12);
+    return [coilCurrent, -coilCurrent, contactCurrent, -contactCurrent];
+  }
+  if (type === 'motor') {
+    const resistance = Math.max(0.001, numberParam(component, 'resistance', 12));
+    const backEmf = numberParam(component, 'backEmf', 0);
+    const current = (voltages[0] - voltages[1] - backEmf) / resistance;
+    return [current, -current];
+  }
+  return voltages.map(() => 0);
+}
+
+function pinVoltages(system: System, x: number[], component: CircuitComponent): number[] {
+  const definition = getComponentDefinition(component.type);
+  return definition.pins.map((pin) => {
+    const net = system.netlist.pinNets[pinKey(ref(component, pin.name))];
+    const index = net ? system.nodeIndex.get(net) : undefined;
+    return index === undefined ? 0 : x[index];
+  });
+}
+
+function voltageAtPin(system: System, x: number[], component: CircuitComponent, pin: string): number {
+  const net = system.netlist.pinNets[pinKey(ref(component, pin))];
+  const index = net ? system.nodeIndex.get(net) : undefined;
+  return index === undefined ? 0 : x[index];
+}
+
+function logicLevel(component: CircuitComponent, input: number): boolean {
+  const high = numberParam(component, 'high', 5);
+  const low = numberParam(component, 'low', 0);
+  return input >= (high + low) / 2;
+}
+
+function logicOutput(component: CircuitComponent, a: boolean, b: boolean): boolean {
+  switch (component.type) {
+    case 'logic-and': return a && b;
+    case 'logic-or': return a || b;
+    case 'logic-xor': return a !== b;
+    case 'logic-nand': return !(a && b);
+    case 'logic-nor': return !(a || b);
+    case 'logic-not': return !a;
+    default: return false;
+  }
+}
+
+function branchEquation(system: System, x: number[], spec: BranchSpec): number {
+  const component = spec.component;
+  if (spec.kind === 'opamp') {
+    const output = voltageAtPin(system, x, component, 'OUT');
+    const differential = voltageAtPin(system, x, component, 'IN+') - voltageAtPin(system, x, component, 'IN-');
+    const gain = Math.max(1, numberParam(component, 'gain', 100000));
+    const positiveRail = voltageAtPin(system, x, component, 'V+');
+    const negativeRail = voltageAtPin(system, x, component, 'V-');
+    let high = positiveRail - 1.5;
+    let low = negativeRail + 1.5;
+    if (high <= low) { high = 15; low = -15; }
+    const desired = Math.max(low, Math.min(high, gain * differential));
+    return output - desired;
+  }
+  if (spec.kind === 'logic') {
+    const definition = getComponentDefinition(component.type);
+    const a = logicLevel(component, voltageAtPin(system, x, component, 'A'));
+    const b = definition.pins.some((pin) => pin.name === 'B') ? logicLevel(component, voltageAtPin(system, x, component, 'B')) : false;
+    const output = voltageAtPin(system, x, component, 'Y');
+    const high = numberParam(component, 'high', 5);
+    const low = numberParam(component, 'low', 0);
+    return output - (logicOutput(component, a, b) ? high : low);
+  }
+  return 0;
+}
+
+function evaluate(system: System, x: number[]): { F: number[]; J: number[][] } {
+  const F = system.A.map((row, rowIndex) => row.reduce((sum, value, column) => sum + value * x[column], 0) - system.b[rowIndex]);
+  const J = system.A.map((row) => [...row]);
+
+  for (const component of system.circuit.components) {
+    if (!['diode', 'led', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'relay', 'motor'].includes(component.type)) continue;
+    const definition = getComponentDefinition(component.type);
+    const voltages = pinVoltages(system, x, component);
+    const currents = terminalCurrents(component, voltages);
+    const pinNodes = definition.pins.map((pin) => system.netlist.pinNets[pinKey(ref(component, pin.name))]);
+    pinNodes.forEach((net, index) => {
+      const node = net ? system.nodeIndex.get(net) : undefined;
+      if (node !== undefined) F[node] += currents[index];
+    });
+    const uniqueNodes = [...new Set(pinNodes.filter((net): net is string => Boolean(net && system.nodeIndex.has(net))))];
+    for (const net of uniqueNodes) {
+      const column = system.nodeIndex.get(net)!;
+      const epsilon = 1e-6;
+      const plus = [...voltages];
+      const minus = [...voltages];
+      definition.pins.forEach((pin, index) => {
+        if (pinNodes[index] === net) { plus[index] += epsilon; minus[index] -= epsilon; }
+      });
+      const currentPlus = terminalCurrents(component, plus);
+      const currentMinus = terminalCurrents(component, minus);
+      pinNodes.forEach((pinNet, index) => {
+        const row = pinNet ? system.nodeIndex.get(pinNet) : undefined;
+        if (row !== undefined) J[row][column] += (currentPlus[index] - currentMinus[index]) / (2 * epsilon);
+      });
+    }
+  }
+
+  for (const spec of system.branches) {
+    if (spec.kind !== 'opamp' && spec.kind !== 'logic') continue;
+    const row = system.branchIndex.get(`${spec.component.id}:${spec.key}`)!;
+    F[row] += branchEquation(system, x, spec);
+    const definition = getComponentDefinition(spec.component.type);
+    const pinNodes = definition.pins.map((pin) => system.netlist.pinNets[pinKey(ref(spec.component, pin.name))]);
+    const uniqueNodes = [...new Set(pinNodes.filter((net): net is string => Boolean(net && system.nodeIndex.has(net))))];
+    for (const net of uniqueNodes) {
+      const column = system.nodeIndex.get(net)!;
+      const epsilon = 1e-6;
+      const plus = [...x];
+      const minus = [...x];
+      // Perturb every terminal belonging to this electrical node.
+      definition.pins.forEach((pin) => {
+        if (pinNodes[definition.pins.indexOf(pin)] !== net) return;
+        const index = system.nodeIndex.get(net);
+        if (index !== undefined) { plus[index] += epsilon; minus[index] -= epsilon; }
+      });
+      J[row][column] += (branchEquation(system, plus, spec) - branchEquation(system, minus, spec)) / (2 * epsilon);
+    }
+  }
+  return { F, J };
+}
+
+function solveLinear(inputA: number[][], inputB: number[]): number[] {
+  const n = inputB.length;
+  if (n === 0) return [];
+  const A = inputA.map((row) => [...row]);
+  const b = [...inputB];
+  for (let column = 0; column < n; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < n; row += 1) if (Math.abs(A[row][column]) > Math.abs(A[pivot][column])) pivot = row;
+    if (Math.abs(A[pivot][column]) < 1e-16) throw new CircuitSimulationError('The circuit matrix is singular. Check for floating nodes or conflicting sources.');
+    if (pivot !== column) { [A[column], A[pivot]] = [A[pivot], A[column]]; [b[column], b[pivot]] = [b[pivot], b[column]]; }
+    const divisor = A[column][column];
+    for (let row = column + 1; row < n; row += 1) {
+      const factor = A[row][column] / divisor;
+      if (factor === 0) continue;
+      for (let k = column; k < n; k += 1) A[row][k] -= factor * A[column][k];
+      b[row] -= factor * b[column];
+    }
+  }
+  const x = zeros(n);
+  for (let row = n - 1; row >= 0; row -= 1) {
+    let value = b[row];
+    for (let column = row + 1; column < n; column += 1) value -= A[row][column] * x[column];
+    x[row] = value / A[row][row];
+  }
+  return x;
+}
+
+function norm(values: number[]): number {
+  return values.reduce((maximum, value) => Math.max(maximum, Math.abs(Number.isFinite(value) ? value : Number.MAX_VALUE)), 0);
+}
+
+function solveSystem(system: System, initial?: number[]): number[] {
+  let x = initial && initial.length === system.size ? [...initial] : zeros(system.size);
+  let previousNorm = Number.POSITIVE_INFINITY;
+  for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
+    const { F, J } = evaluate(system, x);
+    const residual = norm(F);
+    if (residual < 1e-8) return x;
+    let delta: number[];
+    try { delta = solveLinear(J, F.map((value) => -value)); }
+    catch (error) { throw error instanceof CircuitSimulationError ? error : new CircuitSimulationError('The circuit could not be solved.'); }
+    const nodeDelta = Math.max(0, ...delta.slice(0, system.nodeIndex.size).map(Math.abs));
+    const damping = nodeDelta > 2 ? 2 / nodeDelta : 1;
+    let scale = damping;
+    // Backtracking prevents exponential diode models from jumping across the
+    // entire solution basin on the first iteration.
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const candidate = x.map((value, index) => value + scale * delta[index]);
+      const candidateResidual = norm(evaluate(system, candidate).F);
+      if (candidateResidual <= residual * 1.05 || scale <= damping / 16) { x = candidate; break; }
+      scale /= 2;
+      if (attempt === 7) x = x.map((value, index) => value + damping * delta[index]);
+    }
+    if (norm(delta) < 1e-10 || (residual === previousNorm && iteration > 10)) return x;
+    previousNorm = residual;
+  }
+  throw new CircuitSimulationError('Operating point did not converge. Try a larger series resistance, a different initial value, or check the component connections.');
+}
+
+function pointFromSolution(solved: SolvedSystem): OperatingPoint {
+  const { system, x } = solved;
+  const nodes = system.netlist.nodes.map((id) => ({ id, name: system.netlist.netNames[id] ?? id, voltage: x[system.nodeIndex.get(id)!] ?? 0 }));
+  const nodeVoltages = Object.fromEntries(nodes.map((node) => [node.id, node.voltage]));
+  const branchCurrents: Record<string, number> = {};
+  const componentCurrents: Record<string, number[]> = {};
+  for (const spec of system.branches) {
+    const current = x[system.branchIndex.get(`${spec.component.id}:${spec.key}`)!];
+    if (!branchCurrents[spec.component.id]) branchCurrents[spec.component.id] = current;
+    if (system.branches.filter((candidate) => candidate.component.id === spec.component.id).length > 1) branchCurrents[`${spec.component.id}:${spec.key}`] = current;
+  }
+  for (const component of system.circuit.components) {
+    const definition = getComponentDefinition(component.type);
+    const ownBranches = system.branches.filter((spec) => spec.component.id === component.id);
+    if (ownBranches.length > 0 && !['opamp', 'logic', 'dff-q', 'dff-qbar', 'timer', 'sensor'].includes(ownBranches[0].kind)) {
+      componentCurrents[component.id] = definition.pins.map((pin, index) => {
+        if (index === 0) return x[system.branchIndex.get(`${component.id}:${ownBranches[0].key}`)!];
+        if (index === 1 && ownBranches[0].minus) return -x[system.branchIndex.get(`${component.id}:${ownBranches[0].key}`)!];
+        return 0;
+      });
+    } else if (['diode', 'led', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'relay', 'motor'].includes(component.type)) {
+      componentCurrents[component.id] = terminalCurrents(component, pinVoltages(system, x, component));
+    } else if (component.type === 'current-source') {
+      const current = booleanParam(component, 'enabled', true) ? numberParam(component, 'current', 0) : 0;
+      componentCurrents[component.id] = [-current, current];
+    } else if (component.type === 'capacitor' && system.mode === 'dc') {
+      componentCurrents[component.id] = [0, 0];
+    } else if (ownBranches.length > 0) {
+      componentCurrents[component.id] = definition.pins.map((pin) => pin.name === ownBranches[0].plus.pin ? x[system.branchIndex.get(`${component.id}:${ownBranches[0].key}`)!] : 0);
+    } else {
+      const resistance = resistanceOf(component);
+      const voltage = (definition.pins[0] && definition.pins[1]) ? (nodeVoltages[system.netlist.pinNets[pinKey(ref(component, definition.pins[0].name))]] ?? 0) - (nodeVoltages[system.netlist.pinNets[pinKey(ref(component, definition.pins[1].name))]] ?? 0) : 0;
+      componentCurrents[component.id] = [Number.isFinite(resistance) ? voltage / resistance : 0, Number.isFinite(resistance) ? -voltage / resistance : 0];
+    }
+  }
+  void nodeVoltages;
+  return { nodes, netNames: { ...system.netlist.netNames }, branchCurrents, componentCurrents, diagnostics: [...system.netlist.diagnostics] };
+}
+
+function solveDC(circuit: Circuit, netlist: Netlist): SolvedSystem {
+  const previous = makePrevious(circuit, netlist);
+  const system = createSystem(circuit, netlist, 'dc', 0, previous);
+  const x = solveSystem(system);
+  const solved = { system, x, point: undefined as unknown as OperatingPoint };
+  solved.point = pointFromSolution(solved);
+  return solved;
+}
+
+function stateFromSolution(solved: SolvedSystem, dt: number): PreviousState {
+  const { system, x, point } = solved;
+  const nodeVoltages = Object.fromEntries(point.nodes.map((node) => [node.id, node.voltage]));
+  const capacitors: Record<string, CapacitorState> = {};
+  const inductors: Record<string, InductorState> = {};
+  for (const spec of system.branches) {
+    const current = x[system.branchIndex.get(`${spec.component.id}:${spec.key}`)!];
+    const plusNet = netOf(system, spec.plus);
+    const minusNet = netOf(system, spec.minus);
+    const voltage = (plusNet ? nodeVoltages[plusNet] ?? 0 : 0) - (minusNet ? nodeVoltages[minusNet] ?? 0 : 0);
+    if (spec.kind === 'capacitor') {
+      const esr = Math.max(0, numberParam(spec.component, 'esr', 0));
+      capacitors[spec.component.id] = { v: voltage - esr * current, i: current };
+    }
+    if (spec.kind === 'inductor') inductors[spec.component.id] = { v: voltage, i: current };
+  }
+  return { x: [...x], nodeVoltages, capacitors, inductors, digitalStates: { ...system.previous.digitalStates }, dt } as PreviousState & { dt: number };
+}
+
+function initialStateFromDC(circuit: Circuit, netlist: Netlist, solved: SolvedSystem): PreviousState {
+  const previous = makePrevious(circuit, netlist);
+  previous.x = [...solved.x];
+  previous.nodeVoltages = Object.fromEntries(solved.point.nodes.map((node) => [node.id, node.voltage]));
+  for (const component of circuit.components) {
+    if (component.type === 'capacitor') previous.capacitors[component.id] = { v: componentVoltage(solved.point, circuit, component), i: 0 };
+    if (component.type === 'inductor') previous.inductors[component.id] = { v: 0, i: solved.point.branchCurrents[component.id] ?? 0 };
+  }
+  return previous;
+}
+
+function signalNames(circuit: Circuit, netlist: Netlist): string[] {
+  // Ground is a real 0 V reference and must be available to instruments too.
+  const names = ['node:0', ...netlist.nodes.map((node) => `node:${node}`)];
+  for (const component of circuit.components) {
+    if (['dc-source', 'ac-source', 'pulse-source', 'current-source', 'usb'].includes(component.type)) names.push(`source:${component.id}`);
+    if (['resistor', 'capacitor', 'inductor', 'led', 'diode', 'zener', 'bjt-npn', 'bjt-pnp', 'mosfet-n', 'mosfet-p', 'opamp', 'motor', 'speaker', 'lamp'].includes(component.type)) names.push(`component:${component.id}`);
+    for (const pin of getComponentDefinition(component.type).pins) names.push(`pin:${component.id}:${pin.name}`);
+  }
+  return names;
+}
+
+function captureSignals(system: System, x: number[], point: OperatingPoint, signals: Record<string, number[]>): void {
+  const nodeVoltages = Object.fromEntries(point.nodes.map((node) => [node.id, node.voltage]));
+  if (signals['node:0']) signals['node:0'].push(0);
+  for (const node of point.nodes) signals[`node:${node.id}`].push(node.voltage);
+  for (const component of system.circuit.components) {
+    const definition = getComponentDefinition(component.type);
+    if (['dc-source', 'ac-source', 'pulse-source', 'current-source', 'usb'].includes(component.type)) {
+      const plus = definition.pins[0];
+      const minus = definition.pins[1];
+      const a = plus ? nodeVoltages[system.netlist.pinNets[pinKey(ref(component, plus.name))]] ?? 0 : 0;
+      const b = minus ? nodeVoltages[system.netlist.pinNets[pinKey(ref(component, minus.name))]] ?? 0 : 0;
+      signals[`source:${component.id}`].push(a - b);
+    }
+    if (signals[`component:${component.id}`]) {
+      const first = definition.pins[0];
+      const second = definition.pins[1];
+      const a = first ? nodeVoltages[system.netlist.pinNets[pinKey(ref(component, first.name))]] ?? 0 : 0;
+      const b = second ? nodeVoltages[system.netlist.pinNets[pinKey(ref(component, second.name))]] ?? 0 : 0;
+      signals[`component:${component.id}`].push(a - b);
+    }
+    for (const pin of definition.pins) {
+      const key = `pin:${component.id}:${pin.name}`;
+      if (signals[key]) signals[key].push(nodeVoltages[system.netlist.pinNets[pinKey(ref(component, pin.name))]] ?? 0);
+    }
+  }
+}
+
+function updateDigitalStates(circuit: Circuit, netlist: Netlist, previous: PreviousState, time: number, newNodeVoltages?: Record<string, number>): PreviousState {
+  const next: PreviousState = { ...previous, digitalStates: { ...previous.digitalStates }, x: [...previous.x], nodeVoltages: { ...previous.nodeVoltages }, capacitors: { ...previous.capacitors }, inductors: { ...previous.inductors } };
+  for (const component of circuit.components) {
+    if (component.type !== 'd-flipflop') continue;
+    const clockNet = netlist.pinNets[pinKey(ref(component, 'CLK'))];
+    const dataNet = netlist.pinNets[pinKey(ref(component, 'D'))];
+    const threshold = (numberParam(component, 'high', 5) + numberParam(component, 'low', 0)) / 2;
+    const clockComponent = circuit.components.find((candidate) => ['dc-source', 'ac-source', 'pulse-source'].includes(candidate.type) && netlist.pinNets[pinKey(ref(candidate, '+'))] === clockNet);
+    const oldClock = previous.nodeVoltages[clockNet] ?? 0;
+    // Prefer the newly solved clock node. This remains correct when a clock is
+    // driven through a resistor or another network instead of an ideal source.
+    const newClock = newNodeVoltages ? newNodeVoltages[clockNet] ?? 0 : clockComponent ? waveformValue(clockComponent, time, 'tran') : oldClock;
+    // Sample the data node at the edge. Setup/hold timing is intentionally
+    // outside this ideal educational model; using the new solved sample also
+    // handles a data source that starts high during the first transient step.
+    const data = newNodeVoltages ? newNodeVoltages[dataNet] ?? previous.nodeVoltages[dataNet] ?? 0 : previous.nodeVoltages[dataNet] ?? 0;
+    if (oldClock < threshold && newClock >= threshold) next.digitalStates[component.id] = data >= threshold;
+  }
+  return next;
+}
+
+function runTransient(circuit: Circuit, netlist: Netlist, dc: SolvedSystem, options: SimulationOptions): TransientResult {
+  const duration = Math.max(1e-9, options.duration ?? 0.005);
+  const maxPoints = Math.max(20, Math.min(5000, options.maxPoints ?? 800));
+  const requestedStep = options.step && options.step > 0 ? options.step : duration / maxPoints;
+  const step = Math.max(duration / maxPoints, Math.min(requestedStep, duration));
+  const count = Math.max(1, Math.ceil(duration / step));
+  const actualStep = duration / count;
+  let previous = initialStateFromDC(circuit, netlist, dc) as PreviousState & { dt?: number; time?: number };
+  previous.dt = actualStep;
+  previous.time = 0;
+  const times = [0];
+  const signals: Record<string, number[]> = Object.fromEntries(signalNames(circuit, netlist).map((name) => [name, []]));
+  captureSignals(dc.system, dc.x, dc.point, signals);
+  let last = dc;
+  const diagnostics: Diagnostic[] = [];
+  for (let index = 1; index <= count; index += 1) {
+    const time = index * actualStep;
+    previous.dt = actualStep;
+    previous.time = time - actualStep;
+    let system = createSystem(circuit, netlist, 'tran', time, previous, 1 / actualStep);
+    try {
+      let x = solveSystem(system, previous.x);
+      let solved: SolvedSystem = { system, x, point: undefined as unknown as OperatingPoint };
+      solved.point = pointFromSolution(solved);
+      const currentNodeVoltages = Object.fromEntries(solved.point.nodes.map((node) => [node.id, node.voltage]));
+      const updated = updateDigitalStates(circuit, netlist, previous, time, currentNodeVoltages);
+      const digitalChanged = circuit.components.some((component) => component.type === 'd-flipflop' && previous.digitalStates[component.id] !== updated.digitalStates[component.id]);
+      if (digitalChanged) {
+        // Re-solve at the same time with the new state so Q and Qbar reflect
+        // the edge in this sample, rather than one timestep later.
+        previous = { ...previous, digitalStates: { ...updated.digitalStates } };
+        system = createSystem(circuit, netlist, 'tran', time, previous, 1 / actualStep);
+        solved.system = system;
+        solved.x = solveSystem(system, x);
+        solved.point = pointFromSolution(solved);
+      }
+      last = solved;
+      times.push(time);
+      captureSignals(system, solved.x, last.point, signals);
+      previous = stateFromSolution(last, actualStep) as PreviousState & { dt?: number; time?: number };
+      previous.digitalStates = { ...updated.digitalStates };
+      previous.dt = actualStep;
+      previous.time = time;
+    } catch (error) {
+      diagnostics.push({ severity: 'error', message: `Transient stopped at ${(time * 1000).toFixed(3)} ms: ${error instanceof Error ? error.message : 'convergence failure'}` });
+      break;
+    }
+  }
+  return { times, signals, finalNodes: last.point.nodes, finalBranchCurrents: last.point.branchCurrents, diagnostics };
+}
+
+function applyCurrentLimits(circuit: Circuit, netlist: Netlist, initial: SolvedSystem): { circuit: Circuit; solved: SolvedSystem; engaged: boolean; diagnostics: Diagnostic[] } {
+  let working = cloneCircuit(circuit);
+  let solved = initial;
+  const diagnostics: Diagnostic[] = [];
+  let engaged = false;
+  for (let pass = 0; pass < 5; pass += 1) {
+    let changed = false;
+    for (const component of working.components) {
+      if (component.type !== 'dc-source' || !booleanParam(component, 'enabled', true)) continue;
+      const limit = numberParam(component, 'currentLimit', 0);
+      if (limit <= 0) continue;
+      const current = Math.abs(solved.point.branchCurrents[component.id] ?? 0);
+      if (current <= limit * 1.001) continue;
+      const oldVoltage = numberParam(component, 'voltage', 0);
+      const scale = Math.max(0, limit / Math.max(current, 1e-12));
+      component.params.voltage = oldVoltage * scale;
+      engaged = true;
+      changed = true;
+      diagnostics.push({ severity: 'warning', message: `${component.refdes} entered current-limit mode at ${limit.toPrecision(3)} A.` });
+    }
+    if (!changed) break;
+    const nextNetlist = buildNetlist(working);
+    solved = solveDC(working, nextNetlist);
+  }
+  return { circuit: working, solved, engaged, diagnostics };
+}
+
+interface Complex { re: number; im: number }
+const cx = (re: number, im = 0): Complex => ({ re, im });
+const cadd = (a: Complex, b: Complex): Complex => cx(a.re + b.re, a.im + b.im);
+const csub = (a: Complex, b: Complex): Complex => cx(a.re - b.re, a.im - b.im);
+const cmul = (a: Complex, b: Complex): Complex => cx(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+const cdiv = (a: Complex, b: Complex): Complex => {
+  const denominator = b.re * b.re + b.im * b.im;
+  return cx((a.re * b.re + a.im * b.im) / denominator, (a.im * b.re - a.re * b.im) / denominator);
+};
+const cabs = (a: Complex): number => Math.hypot(a.re, a.im);
+const cphase = (a: Complex): number => Math.atan2(a.im, a.re);
+
+function complexSolve(inputA: Complex[][], inputB: Complex[]): Complex[] {
+  const n = inputB.length;
+  if (!n) return [];
+  const A = inputA.map((row) => row.map((value) => cx(value.re, value.im)));
+  const b = inputB.map((value) => cx(value.re, value.im));
+  for (let column = 0; column < n; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < n; row += 1) if (cabs(A[row][column]) > cabs(A[pivot][column])) pivot = row;
+    if (cabs(A[pivot][column]) < 1e-16) throw new CircuitSimulationError('The AC circuit matrix is singular.');
+    if (pivot !== column) { [A[column], A[pivot]] = [A[pivot], A[column]]; [b[column], b[pivot]] = [b[pivot], b[column]]; }
+    for (let row = column + 1; row < n; row += 1) {
+      const factor = cdiv(A[row][column], A[column][column]);
+      for (let k = column; k < n; k += 1) A[row][k] = csub(A[row][k], cmul(factor, A[column][k]));
+      b[row] = csub(b[row], cmul(factor, b[column]));
+    }
+  }
+  const x: Complex[] = Array.from({ length: n }, () => cx(0));
+  for (let row = n - 1; row >= 0; row -= 1) {
+    let value = b[row];
+    for (let column = row + 1; column < n; column += 1) value = csub(value, cmul(A[row][column], x[column]));
+    x[row] = cdiv(value, A[row][row]);
+  }
+  return x;
+}
+
+function acConductance(system: System, A: Complex[][], a: string | undefined, b: string | undefined, value: Complex): void {
+  const ai = a ? system.nodeIndex.get(a) : undefined;
+  const bi = b ? system.nodeIndex.get(b) : undefined;
+  if (ai !== undefined) A[ai][ai] = cadd(A[ai][ai], value);
+  if (bi !== undefined) A[bi][bi] = cadd(A[bi][bi], value);
+  if (ai !== undefined && bi !== undefined) {
+    A[ai][bi] = csub(A[ai][bi], value);
+    A[bi][ai] = csub(A[bi][ai], value);
+  }
+}
+
+function acPinVoltage(point: OperatingPoint, netlist: Netlist, component: CircuitComponent, pin: string): number {
+  const net = netlist.pinNets[pinKey(ref(component, pin))];
+  if (!net || net === '0') return 0;
+  return point.nodes.find((node) => node.id === net)?.voltage ?? 0;
+}
+
+function stampAcNonlinear(system: System, A: Complex[][], component: CircuitComponent, point: OperatingPoint): void {
+  const definition = getComponentDefinition(component.type);
+  const voltages = definition.pins.map((pin) => acPinVoltage(point, system.netlist, component, pin.name));
+  const pinNodes = definition.pins.map((pin) => system.netlist.pinNets[pinKey(ref(component, pin.name))]);
+  const uniqueNodes = [...new Set(pinNodes.filter((net): net is string => Boolean(net && system.nodeIndex.has(net))))];
+  for (const net of uniqueNodes) {
+    const column = system.nodeIndex.get(net)!;
+    const epsilon = 1e-6;
+    const plus = [...voltages];
+    const minus = [...voltages];
+    definition.pins.forEach((pin, index) => {
+      if (pinNodes[index] === net) { plus[index] += epsilon; minus[index] -= epsilon; }
+    });
+    const currentPlus = terminalCurrents(component, plus);
+    const currentMinus = terminalCurrents(component, minus);
+    pinNodes.forEach((pinNet, index) => {
+      const row = pinNet ? system.nodeIndex.get(pinNet) : undefined;
+      if (row !== undefined) A[row][column] = cadd(A[row][column], cx((currentPlus[index] - currentMinus[index]) / (2 * epsilon)));
+    });
+  }
+}
+
+function solveAcFrequency(circuit: Circuit, netlist: Netlist, point: OperatingPoint, frequency: number): AcPoint {
+  const base = createSystem(circuit, netlist, 'ac', 0, makePrevious(circuit, netlist), frequency);
+  const size = base.size;
+  const A = Array.from({ length: size }, () => Array.from({ length: size }, () => cx(0)));
+  const b = Array.from({ length: size }, () => cx(0));
+  for (const index of base.nodeIndex.values()) A[index][index] = cx(GMIN);
+  const net = (component: CircuitComponent, pin: string) => netlist.pinNets[pinKey(ref(component, pin))];
+
+  for (const component of circuit.components) {
+    switch (component.type) {
+      case 'resistor': case 'connector': case 'switch': case 'fuse': case 'thermistor': case 'speaker': case 'lamp': {
+        const resistance = resistanceOf(component);
+        acConductance(base, A, net(component, '1'), net(component, '2'), Number.isFinite(resistance) ? cx(1 / resistance) : cx(0));
+        break;
+      }
+      case 'potentiometer': {
+        const total = Math.max(1e-9, numberParam(component, 'resistance', 10000));
+        const wiper = Math.min(100, Math.max(0, numberParam(component, 'wiper', 50))) / 100;
+        acConductance(base, A, net(component, '1'), net(component, '2'), cx(1 / Math.max(1e-9, total * wiper)));
+        acConductance(base, A, net(component, '2'), net(component, '3'), cx(1 / Math.max(1e-9, total * (1 - wiper))));
+        break;
+      }
+      case 'diode': case 'led': case 'zener': case 'bjt-npn': case 'bjt-pnp': case 'mosfet-n': case 'mosfet-p': case 'relay': case 'motor':
+        stampAcNonlinear(base, A, component, point);
+        break;
+      default: break;
+    }
+  }
+
+  const equationPin = (spec: BranchSpec, row: number, pin: string, value: Complex) => {
+    const index = base.nodeIndex.get(netOf(base, ref(spec.component, pin)) ?? '') ;
+    if (index !== undefined) A[row][index] = cadd(A[row][index], value);
+  };
+
+  for (const spec of base.branches) {
+    const branch = base.branchIndex.get(`${spec.component.id}:${spec.key}`)!;
+    const component = spec.component;
+    const plus = base.nodeIndex.get(netOf(base, spec.plus) ?? '');
+    const minus = base.nodeIndex.get(netOf(base, spec.minus) ?? '');
+    if (plus !== undefined) A[plus][branch] = cadd(A[plus][branch], cx(1));
+    if (minus !== undefined) A[minus][branch] = csub(A[minus][branch], cx(1));
+    const setVoltageEquation = (value: Complex) => {
+      if (plus !== undefined) A[branch][plus] = cadd(A[branch][plus], cx(1));
+      if (minus !== undefined) A[branch][minus] = csub(A[branch][minus], cx(1));
+      b[branch] = value;
+    };
+    const setImpedanceEquation = (impedance: Complex) => {
+      if (plus !== undefined) A[branch][plus] = cadd(A[branch][plus], cx(1));
+      if (minus !== undefined) A[branch][minus] = csub(A[branch][minus], cx(1));
+      A[branch][branch] = csub(A[branch][branch], impedance);
+      b[branch] = cx(0);
+    };
+    const omega = 2 * Math.PI * frequency;
+    switch (spec.kind) {
+      case 'voltage': {
+        if (!booleanParam(component, 'enabled', true)) setVoltageEquation(cx(0));
+        else if (component.type === 'ac-source' || component.type === 'pulse-source') {
+          const amplitude = numberParam(component, 'amplitude', 0);
+          const phase = (numberParam(component, 'phase', 0) * Math.PI) / 180;
+          setVoltageEquation(cx(amplitude * Math.cos(phase), -amplitude * Math.sin(phase)));
+        } else setVoltageEquation(cx(0));
+        break;
+      }
+      case 'usb': setVoltageEquation(cx(0)); break;
+      case 'inductor': {
+        const resistance = Math.max(0, numberParam(component, 'resistance', 0));
+        const inductance = Math.max(1e-15, numberParam(component, 'inductance', 0.01));
+        setImpedanceEquation(cx(resistance, omega * inductance));
+        break;
+      }
+      case 'capacitor': {
+        const capacitance = Math.max(1e-15, numberParam(component, 'capacitance', 1e-6));
+        const esr = Math.max(0, numberParam(component, 'esr', 0));
+        setImpedanceEquation(cx(esr, -1 / (omega * capacitance)));
+        break;
+      }
+      case 'opamp': {
+        const gain = Math.max(1, numberParam(component, 'gain', 100000));
+        equationPin(spec, branch, 'OUT', cx(1));
+        equationPin(spec, branch, 'IN+', cx(-gain));
+        equationPin(spec, branch, 'IN-', cx(gain));
+        b[branch] = cx(0);
+        break;
+      }
+      case 'logic': case 'dff-q': case 'dff-qbar': case 'timer': case 'sensor':
+        setVoltageEquation(cx(0));
+        break;
+    }
+  }
+
+  const x = complexSolve(A, b);
+  const nodes: AcPoint['nodes'] = {};
+  for (const [id, index] of base.nodeIndex) nodes[id] = { magnitude: cabs(x[index]), phase: cphase(x[index]) * 180 / Math.PI };
+  const branchCurrents: AcPoint['branchCurrents'] = {};
+  for (const spec of base.branches) {
+    const value = x[base.branchIndex.get(`${spec.component.id}:${spec.key}`)!];
+    const converted = { magnitude: cabs(value), phase: cphase(value) * 180 / Math.PI };
+    if (!branchCurrents[spec.component.id]) branchCurrents[spec.component.id] = converted;
+    if (base.branches.filter((candidate) => candidate.component.id === spec.component.id).length > 1) branchCurrents[`${spec.component.id}:${spec.key}`] = converted;
+  }
+  return { frequency, nodes, branchCurrents };
+}
+
+function simulateAc(circuit: Circuit, netlist: Netlist, point: OperatingPoint, frequencies: number[]): AcResult {
+  const points: AcPoint[] = [];
+  const diagnostics: Diagnostic[] = [];
+  for (const frequency of frequencies) {
+    if (!Number.isFinite(frequency) || frequency <= 0) continue;
+    try { points.push(solveAcFrequency(circuit, netlist, point, frequency)); }
+    catch (error) { diagnostics.push({ severity: 'error', message: `AC analysis failed at ${frequency} Hz: ${error instanceof Error ? error.message : 'convergence failure'}` }); }
+  }
+  return { points, diagnostics };
+}
+
+export function simulateCircuit(input: Circuit, options: SimulationOptions = {}): SimulationResult {
+  const startedAt = performance.now();
+  const validation = validateCircuit(input);
+  const validationErrors = validation.filter((diagnostic) => diagnostic.severity === 'error');
+  if (validationErrors.length) throw new CircuitSimulationError(validationErrors.map((diagnostic) => diagnostic.message).join(' ') || 'The circuit contains invalid connections or values.', validation);
+  let circuit = cloneCircuit(input);
+  const netlist = buildNetlist(circuit);
+  let solved = solveDC(circuit, netlist);
+  const limited = applyCurrentLimits(circuit, netlist, solved);
+  circuit = limited.circuit;
+  solved = limited.solved;
+  const diagnostics = [...validation, ...netlist.diagnostics, ...limited.diagnostics, ...solved.point.diagnostics];
+  const analysis = options.analysis ?? 'tran';
+  const result: SimulationResult = {
+    circuitId: input.id, analysis, operatingPoint: solved.point, diagnostics,
+    startedAt, durationMs: 0, currentLimitEngaged: limited.engaged,
+  };
+  if (analysis === 'tran') {
+    try { result.transient = runTransient(circuit, netlist, solved, options); }
+    catch (error) { result.diagnostics.push({ severity: 'error', message: error instanceof Error ? error.message : 'Transient analysis failed.' }); }
+    result.diagnostics.push(...(result.transient?.diagnostics ?? []));
+  }
+  if (analysis === 'ac') {
+    const frequencies = options.frequencies?.length ? options.frequencies : [10, 100, 1000, 10000, 100000];
+    result.ac = simulateAc(circuit, netlist, solved.point, frequencies);
+    result.diagnostics.push(...result.ac.diagnostics);
+  }
+  result.durationMs = performance.now() - startedAt;
+  return result;
+}
+
+export function solveOperatingPoint(circuit: Circuit): OperatingPoint {
+  const netlist = buildNetlist(circuit);
+  return solveDC(circuit, netlist).point;
+}
+
+export function getTransientSignal(result: SimulationResult, key: string): number[] {
+  return result.transient?.signals[key] ?? [];
+}
+
+export function getNodeVoltage(result: SimulationResult, netId: string): number {
+  if (netId === '0') return 0;
+  return result.operatingPoint.nodes.find((node) => node.id === netId)?.voltage ?? Number.NaN;
+}
+
+export function getPinVoltage(result: SimulationResult, circuit: Circuit, probe: PinRef): number {
+  const netlist = buildNetlist(circuit);
+  const net = getNetForPin(netlist, probe);
+  return net ? getNodeVoltage(result, net) : Number.NaN;
+}
+
+export function getComponentCurrent(result: SimulationResult, componentId: string): number {
+  return result.operatingPoint.componentCurrents[componentId]?.[0] ?? result.operatingPoint.branchCurrents[componentId] ?? Number.NaN;
+}
+
+export function getComponentVoltage(result: SimulationResult, circuit: Circuit, componentId: string): number {
+  const component = circuit.components.find((candidate) => candidate.id === componentId);
+  if (!component) return Number.NaN;
+  const definition = getComponentDefinition(component.type);
+  const first = definition.pins[0];
+  const second = definition.pins[1];
+  if (!first || !second) return Number.NaN;
+  return componentVoltage(result.operatingPoint, circuit, component, first.name, second.name);
+}
+
+export { createSystem, solveSystem, pointFromSolution, makePrevious, stateFromSolution, type System, type PreviousState, type BranchSpec };

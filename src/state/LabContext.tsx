@@ -1,0 +1,330 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { cloneCircuit, createEmptyCircuit, validateCircuit } from '../sim/circuit';
+import { simulateCircuit } from '../sim/solver';
+import { downloadText } from '../sim/measurements';
+import type { Circuit, LabProgress, LabSettings, LessonProgress, MissionProgress, Probe, RepairMission, SimulationResult, UserProfile } from '../sim/types';
+import {
+  defaultProfile, defaultSettings, listProjects, loadProfile, loadProgress, loadSettings, parseProjectFile, putProject, removeProject,
+  resetLocalLab, saveProfile, saveProgress, saveSettings, serializeProject, type SavedProject,
+} from './persistence';
+import { createDefaultCircuit } from '../data/projects';
+
+export type Route = 'workshop' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
+type CircuitAction =
+  | { type: 'update'; updater: (circuit: Circuit) => Circuit; record: boolean }
+  | { type: 'replace'; circuit: Circuit }
+  | { type: 'undo' } | { type: 'redo' };
+
+interface CircuitHistory { present: Circuit; past: Circuit[]; future: Circuit[] }
+const initialHistory = (circuit: Circuit): CircuitHistory => ({ present: circuit, past: [], future: [] });
+function historyReducer(state: CircuitHistory, action: CircuitAction): CircuitHistory {
+  if (action.type === 'replace') return initialHistory(action.circuit);
+  if (action.type === 'undo') {
+    if (!state.past.length) return state;
+    const previous = state.past.at(-1)!;
+    return { present: previous, past: state.past.slice(0, -1), future: [state.present, ...state.future] };
+  }
+  if (action.type === 'redo') {
+    if (!state.future.length) return state;
+    const next = state.future[0];
+    return { present: next, past: [...state.past, state.present], future: state.future.slice(1) };
+  }
+  const next = action.updater(state.present);
+  if (next === state.present) return state;
+  if (!action.record) return { ...state, present: next, future: [] };
+  return { present: next, past: [...state.past.slice(-59), state.present], future: [] };
+}
+
+interface ToastMessage { id: number; message: string; tone: 'info' | 'success' | 'error' }
+interface LabContextValue {
+  route: Route;
+  navigate: (route: Route) => void;
+  circuit: Circuit;
+  updateCircuit: (updater: (circuit: Circuit) => Circuit, record?: boolean) => void;
+  replaceCircuit: (circuit: Circuit) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  selectedId: string | null;
+  selectComponent: (id: string | null) => void;
+  viewMode: 'schematic' | 'breadboard';
+  setViewMode: (mode: 'schematic' | 'breadboard') => void;
+  simulation: SimulationResult | null;
+  simulationError: string | null;
+  simulating: boolean;
+  paused: boolean;
+  runSimulation: () => void;
+  pauseSimulation: () => void;
+  resetSimulation: () => void;
+  projects: SavedProject[];
+  currentProjectId: string | null;
+  refreshProjects: () => Promise<void>;
+  saveCurrentProject: (name?: string) => Promise<SavedProject>;
+  loadProject: (id: string) => void;
+  deleteProject: (id: string) => Promise<void>;
+  importProjectText: (text: string) => SavedProject;
+  exportCurrentProject: () => void;
+  profile: UserProfile;
+  updateProfile: (patch: Partial<UserProfile>) => void;
+  addXp: (amount: number, achievement?: string) => void;
+  settings: LabSettings;
+  updateSettings: (patch: Partial<LabSettings>) => void;
+  progress: LabProgress;
+  updateLessonProgress: (id: string, patch: Partial<LessonProgress>) => void;
+  completeMission: (id: string, patch?: Partial<MissionProgress>) => void;
+  recordAssessment: (id: string, score: number) => void;
+  resetLab: () => Promise<void>;
+  missionId: string | null;
+  startMission: (mission: RepairMission) => void;
+  exitMission: () => void;
+  probeA: Probe | null;
+  probeB: Probe | null;
+  setProbeA: (probe: Probe | null) => void;
+  setProbeB: (probe: Probe | null) => void;
+  probeTarget: 'A' | 'B' | null;
+  setProbeTarget: (target: 'A' | 'B' | null) => void;
+  instrumentTab: string;
+  setInstrumentTab: (tab: string) => void;
+  toast: ToastMessage | null;
+  notify: (message: string, tone?: ToastMessage['tone']) => void;
+}
+
+const LabContext = createContext<LabContextValue | null>(null);
+
+function initialCircuit(): Circuit {
+  try {
+    const saved = localStorage.getItem('eml:current');
+    if (saved) {
+      const parsed = JSON.parse(saved) as Circuit;
+      if (parsed.components && parsed.wires && !validateCircuit(parsed).some((diagnostic) => diagnostic.severity === 'error')) return parsed;
+    }
+  } catch { /* use the sample bench */ }
+  return createDefaultCircuit();
+}
+
+export function LabProvider({ children }: { children: ReactNode }) {
+  const [history, dispatch] = useReducer(historyReducer, undefined, () => initialHistory(initialCircuit()));
+  const circuit = history.present;
+  const [route, setRoute] = useState<Route>('workshop');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'schematic' | 'breadboard'>('schematic');
+  const [simulation, setSimulation] = useState<SimulationResult | null>(null);
+  const [simulationError, setSimulationError] = useState<string | null>(null);
+  const [simulating, setSimulating] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [projects, setProjects] = useState<SavedProject[]>([]);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [settings, setSettings] = useState<LabSettings>(() => loadSettings());
+  const [progress, setProgress] = useState<LabProgress>(() => loadProgress());
+  const [missionId, setMissionId] = useState<string | null>(null);
+  const [probeA, setProbeA] = useState<Probe | null>(null);
+  const [probeB, setProbeB] = useState<Probe | null>(null);
+  const [probeTarget, setProbeTarget] = useState<'A' | 'B' | null>(null);
+  const [instrumentTab, setInstrumentTab] = useState('multimeter');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastCounter = useRef(0);
+  const simulationSequence = useRef(0);
+  const pausedRef = useRef(false);
+
+  const notify = useCallback((message: string, tone: ToastMessage['tone'] = 'info') => {
+    toastCounter.current += 1;
+    setToast({ id: toastCounter.current, message, tone });
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  const updateCircuit = useCallback((updater: (circuit: Circuit) => Circuit, record = true) => {
+    dispatch({ type: 'update', updater, record });
+  }, []);
+  const replaceCircuit = useCallback((next: Circuit) => {
+    const cloned = cloneCircuit(next);
+    try { localStorage.setItem('eml:current', JSON.stringify(cloned)); } catch { /* storage can be unavailable */ }
+    dispatch({ type: 'replace', circuit: cloned });
+  }, []);
+  const undo = useCallback(() => dispatch({ type: 'undo' }), []);
+  const redo = useCallback(() => dispatch({ type: 'redo' }), []);
+
+  const runSimulation = useCallback(() => {
+    const sequence = ++simulationSequence.current;
+    pausedRef.current = false;
+    setPaused(false);
+    setSimulating(true);
+    setSimulationError(null);
+    window.setTimeout(() => {
+      if (sequence !== simulationSequence.current) return;
+      try {
+        const result = simulateCircuit(circuit, { analysis: 'tran', duration: 0.005, step: settings.simulationStep || 0.000005, maxPoints: 700 });
+        setSimulation(result);
+        const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
+        setSimulationError(errors.length ? errors.map((diagnostic) => diagnostic.message).join(' ') : null);
+      } catch (error) {
+        setSimulation(null);
+        setSimulationError(error instanceof Error ? error.message : 'Simulation failed.');
+      } finally {
+        if (sequence === simulationSequence.current) setSimulating(false);
+      }
+    }, 80);
+  }, [circuit, settings.simulationStep]);
+
+  const pauseSimulation = useCallback(() => {
+    simulationSequence.current += 1;
+    pausedRef.current = true;
+    setPaused(true);
+    setSimulating(false);
+  }, []);
+
+  useEffect(() => {
+    // A circuit edit invalidates old readings immediately, including while paused.
+    setSimulation(null);
+    setSimulationError(null);
+  }, [circuit]);
+
+  useEffect(() => {
+    if (pausedRef.current) return;
+    const timeout = window.setTimeout(runSimulation, 180);
+    return () => window.clearTimeout(timeout);
+  }, [runSimulation]);
+
+  useEffect(() => {
+    // Persist every committed circuit immediately; a reload must not restore an
+    // older mission when the user changes projects and reloads quickly.
+    try { localStorage.setItem('eml:current', JSON.stringify(circuit)); } catch { /* ignore */ }
+  }, [circuit]);
+  useEffect(() => { saveProfile(profile); }, [profile]);
+  useEffect(() => { saveSettings(settings); }, [settings]);
+  useEffect(() => { saveProgress(progress); }, [progress]);
+
+  const refreshProjects = useCallback(async () => { setProjects(await listProjects()); }, []);
+  useEffect(() => { void refreshProjects(); }, [refreshProjects]);
+
+  const saveCurrentProject = useCallback(async (name?: string) => {
+    const nextName = name?.trim() || circuit.name || 'Untitled circuit';
+    const saved: SavedProject = { id: currentProjectId ?? circuit.id, name: nextName, circuit: { ...cloneCircuit(circuit), name: nextName }, updatedAt: new Date().toISOString() };
+    await putProject(saved);
+    setCurrentProjectId(saved.id);
+    updateCircuit((current) => ({ ...current, name: nextName }), false);
+    setProjects(await listProjects());
+    notify(`Saved “${nextName}” locally.`, 'success');
+    return saved;
+  }, [circuit, currentProjectId, notify, updateCircuit]);
+
+  const loadProject = useCallback((id: string) => {
+    const project = projects.find((candidate) => candidate.id === id);
+    if (!project) { notify('Project not found.', 'error'); return; }
+    replaceCircuit(project.circuit);
+    setCurrentProjectId(project.id);
+    setMissionId(null);
+    setRoute('studio');
+    notify(`Loaded “${project.name}”.`, 'success');
+  }, [notify, projects, replaceCircuit]);
+
+  const deleteProject = useCallback(async (id: string) => {
+    await removeProject(id);
+    setProjects(await listProjects());
+    if (currentProjectId === id) setCurrentProjectId(null);
+    notify('Project deleted.', 'info');
+  }, [currentProjectId, notify]);
+
+  const importProjectText = useCallback((text: string): SavedProject => {
+    const project = parseProjectFile(text);
+    replaceCircuit(project.circuit);
+    setCurrentProjectId(project.id);
+    void putProject(project).then(() => listProjects()).then(setProjects);
+    setRoute('studio');
+    notify(`Imported “${project.name}”.`, 'success');
+    return project;
+  }, [notify, replaceCircuit]);
+
+  const exportCurrentProject = useCallback(() => {
+    const saved: SavedProject = { id: currentProjectId ?? circuit.id, name: circuit.name, circuit, updatedAt: new Date().toISOString() };
+    downloadText(`${circuit.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'circuit'}.eml.json`, JSON.stringify(serializeProject(saved), null, 2), 'application/json');
+    notify('Versioned project file exported.', 'success');
+  }, [circuit, currentProjectId, notify]);
+
+  const updateProfile = useCallback((patch: Partial<UserProfile>) => setProfile((current) => ({ ...current, ...patch })), []);
+  const addXp = useCallback((amount: number, achievement?: string) => {
+    setProfile((current) => {
+      const xp = Math.max(0, current.xp + amount);
+      const unlocked = new Set(current.achievements);
+      if (achievement) unlocked.add(achievement);
+      if (xp >= 500) unlocked.add('circuit-builder');
+      return { ...current, xp, achievements: [...unlocked] };
+    });
+  }, []);
+  const updateSettings = useCallback((patch: Partial<LabSettings>) => setSettings((current) => ({ ...current, ...patch })), []);
+  const updateLessonProgress = useCallback((id: string, patch: Partial<LessonProgress>) => {
+    setProgress((current) => {
+      const existing = current.lessons[id];
+      return { ...current, lessons: { ...current.lessons, [id]: {
+        ...existing, ...patch,
+        completed: patch.completed ?? existing?.completed ?? false,
+        quizCorrect: patch.quizCorrect ?? existing?.quizCorrect ?? false,
+        experimentDone: patch.experimentDone ?? existing?.experimentDone ?? false,
+        demoRan: patch.demoRan ?? existing?.demoRan ?? false,
+      } } };
+    });
+  }, []);
+  const completeMission = useCallback((id: string, patch: Partial<MissionProgress> = {}) => {
+    setProgress((current) => {
+      const existing = current.missions[id];
+      return { ...current, missions: { ...current.missions, [id]: {
+        ...existing, ...patch,
+        solved: patch.solved ?? existing?.solved ?? false,
+        attempts: patch.attempts ?? existing?.attempts ?? 0,
+      } } };
+    });
+  }, []);
+  const recordAssessment = useCallback((id: string, score: number) => setProgress((current) => ({ ...current, assessments: { ...current.assessments, [id]: Math.max(current.assessments[id] ?? 0, score) } })), []);
+  const resetLab = useCallback(async () => {
+    await resetLocalLab();
+    setCurrentProjectId(null);
+    setProjects([]);
+    setProfile({ ...defaultProfile, name: 'Lab learner', achievements: [], createdAt: new Date().toISOString() });
+    setSettings({ ...defaultSettings });
+    setProgress({ lessons: {}, missions: {}, assessments: {} });
+    setMissionId(null);
+    setProbeA(null);
+    setProbeB(null);
+    setProbeTarget(null);
+    setSelectedId(null);
+    replaceCircuit(createDefaultCircuit());
+    setRoute('workshop');
+    notify('Local projects, profile, settings, and progress were reset.', 'success');
+  }, [notify, replaceCircuit]);
+
+  const startMission = useCallback((mission: RepairMission) => {
+    replaceCircuit(mission.circuit);
+    setMissionId(mission.id);
+    setCurrentProjectId(null);
+    setRoute('repairs');
+    notify(`Opened ${mission.device}: ${mission.title}.`, 'info');
+  }, [notify, replaceCircuit]);
+  const exitMission = useCallback(() => setMissionId(null), []);
+
+  const value = useMemo<LabContextValue>(() => ({
+    route, navigate: setRoute, circuit, updateCircuit, replaceCircuit, undo, redo,
+    canUndo: history.past.length > 0, canRedo: history.future.length > 0,
+    selectedId, selectComponent: setSelectedId, viewMode, setViewMode,
+    simulation, simulationError, simulating, paused,
+    runSimulation, pauseSimulation, resetSimulation: runSimulation,
+    projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject,
+    profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab,
+    missionId, startMission, exitMission, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget,
+    instrumentTab, setInstrumentTab, toast, notify,
+  }), [route, circuit, history.past.length, history.future.length, selectedId, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo]);
+
+  return <LabContext.Provider value={value}>{children}</LabContext.Provider>;
+}
+
+export function useLab(): LabContextValue {
+  const context = useContext(LabContext);
+  if (!context) throw new Error('useLab must be used inside LabProvider');
+  return context;
+}
+
+export function emptyCircuit(): Circuit { return createEmptyCircuit(); }
