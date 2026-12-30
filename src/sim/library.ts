@@ -45,7 +45,7 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
     type: 'diode', name: 'Silicon diode', category: 'Diodes', symbol: 'diode', pins: twoPins(),
     description: 'One-way conduction with a silicon forward knee.',
     defaults: { vf: 0.7, rd: 5, temperature: 25 }, parameters: diodeParams,
-    model: 'Soft-knee junction model with reverse saturation and dynamic resistance.',
+    model: 'Soft-knee junction model with reverse saturation, dynamic resistance, thermal voltage, and simplified bandgap saturation-current temperature scaling; not vendor-exact.',
   },
   {
     type: 'zener', name: 'Zener diode', category: 'Diodes', symbol: 'zener', pins: twoPins(),
@@ -106,13 +106,13 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
     type: 'bjt-npn', name: 'NPN transistor', category: 'Semiconductors', symbol: 'bjt-npn', pins: transistorPins(),
     description: 'NPN bipolar junction transistor switch or amplifier.',
     defaults: { beta: 100, saturation: 0.2, earlyVoltage: 100, temperature: 25 }, parameters: [num('beta', 'DC current gain', 'β', 1, 1000, 1), num('saturation', 'Saturation voltage', 'V', 0.05, 1, 0.01), num('earlyVoltage', 'Early voltage', 'V', 0, 10000, 10), num('temperature', 'Junction temperature', '°C', -40, 150, 1)],
-    model: 'Temperature-dependent forward-active BJT with beta, saturation knee, and Early-effect output conductance; reverse junction and charge-storage effects are not modeled.',
+    model: 'Forward-active BJT with beta, saturation knee, Early effect, thermal voltage, and simplified bandgap saturation-current temperature scaling; beta is fixed and reverse junction/charge-storage effects are not modeled.',
   },
   {
     type: 'bjt-pnp', name: 'PNP transistor', category: 'Semiconductors', symbol: 'bjt-pnp', pins: transistorPins(),
     description: 'PNP bipolar junction transistor.',
     defaults: { beta: 100, saturation: 0.2, earlyVoltage: 100, temperature: 25 }, parameters: [num('beta', 'DC current gain', 'β', 1, 1000, 1), num('saturation', 'Saturation voltage', 'V', 0.05, 1, 0.01), num('earlyVoltage', 'Early voltage', 'V', 0, 10000, 10), num('temperature', 'Junction temperature', '°C', -40, 150, 1)],
-    model: 'Complementary temperature-dependent forward-active BJT with Early effect; reverse junction and charge-storage effects are not modeled.',
+    model: 'Complementary forward-active BJT with Early effect, thermal voltage, and simplified bandgap saturation-current temperature scaling; beta is fixed and reverse junction/charge-storage effects are not modeled.',
   },
   {
     type: 'mosfet-n', name: 'N-channel MOSFET', category: 'Semiconductors', symbol: 'mosfet-n', pins: mosfetPins(),
@@ -129,8 +129,8 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
   {
     type: 'opamp', name: 'Operational amplifier', category: 'Integrated circuits', symbol: 'opamp', pins: [pin('IN+', '+', -42, -20), pin('IN-', '−', -42, 20), pin('OUT', 'OUT', 42, 0), pin('V+', 'V+', 0, -42), pin('V-', 'V−', 0, 42)],
     description: 'Ideal high-gain amplifier with supply-rail saturation.',
-    defaults: { gain: 100000, inputOffsetVoltage: 0, inputBiasCurrent: 0, railHeadroom: 1.5 }, parameters: [num('gain', 'Open-loop gain', 'V/V', 1, 1e8, 1000), num('inputOffsetVoltage', 'Input offset voltage', 'V', -1, 1, 0.001), num('inputBiasCurrent', 'Input bias current', 'A', 0, 0.001, 0.000001), num('railHeadroom', 'Rail headroom', 'V', 0, 5, 0.1)],
-    model: 'High-gain differential amplifier with input offset/bias, adjustable rail headroom, and saturation; bandwidth, slew rate, and output current limits are not modeled.',
+    defaults: { gain: 100000, bandwidth: 0, inputOffsetVoltage: 0, inputBiasCurrent: 0, railHeadroom: 1.5 }, parameters: [num('gain', 'Open-loop gain', 'V/V', 1, 1e8, 1000), num('bandwidth', 'Dominant pole (0 = ideal)', 'Hz', 0, 1e9, 1), num('inputOffsetVoltage', 'Input offset voltage', 'V', -1, 1, 0.001), num('inputBiasCurrent', 'Input bias current', 'A', 0, 0.001, 0.000001), num('railHeadroom', 'Rail headroom', 'V', 0, 5, 0.1)],
+    model: 'High-gain differential amplifier with input offset/bias, rail headroom, saturation, and optional single-pole small-signal AC bandwidth; transient slew/bandwidth and output current limits are not modeled.',
   },
   {
     type: 'relay', name: 'Relay', category: 'Controls', symbol: 'relay', pins: [pin('COIL+', 'COIL+', -42, -25), pin('COIL-', 'COIL−', -42, 25), pin('CONTACT1', 'CONTACT 1', 42, -25), pin('CONTACT2', 'CONTACT 2', 42, 25)],
@@ -165,13 +165,13 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
     type: 'thermistor', name: 'Thermistor', category: 'Sensors', symbol: 'thermistor', pins: twoPins(),
     description: 'Temperature-dependent resistance.',
     defaults: { resistance: 10000, beta: 3950, temperature: 25 }, parameters: [num('resistance', 'Resistance at 25 °C', 'Ω', 1, 1e9, 100), num('beta', 'Beta constant', 'K', 1000, 6000, 10), num('temperature', 'Temperature', '°C', -40, 150, 1)],
-    model: 'Beta-equation thermistor resistance at the specified temperature.',
+    model: 'NTC beta equation R(T) = R25 × exp[β(1/T − 1/298.15)] with kelvin temperatures; not a vendor R-T curve.',
   },
   {
     type: 'temperature-sensor', name: 'Temperature sensor', category: 'Sensors', symbol: 'temperature-sensor', pins: [pin('VCC', 'VCC', -42, -20), pin('GND', 'GND', -42, 20), pin('OUT', 'OUT', 42, 0)],
     description: 'Linear temperature-to-voltage educational sensor.',
     defaults: { temperature: 25, scale: 0.01, offset: 0 }, parameters: [num('temperature', 'Temperature', '°C', -40, 150, 1), num('scale', 'Scale', 'V/°C', 0.0001, 1, 0.001), num('offset', 'Offset', 'V', -10, 10, 0.1)],
-    model: 'Ideal linear sensor output V = offset + scale × temperature; supply pins are high impedance.',
+    model: 'Ideal affine sensor output V = offset + scale × temperature; supply pins are high impedance and no physical supply clamp is modeled.',
   },
   {
     type: 'connector', name: 'Connector', category: 'Connections', symbol: 'connector', pins: twoPins(),

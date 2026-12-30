@@ -6,6 +6,7 @@ import { estimateCutoff, frequencyResponseFromAc, logarithmicFrequencies } from 
 import { applyFault } from './repair';
 import { getComponentCurrent, getComponentVoltage, getPinVoltage, simulateCircuit } from './solver';
 import { componentToleranceRange } from './uncertainty';
+import { numericalError, type NumericalErrorReport } from './validation';
 import type { Circuit, CircuitComponent, FaultSpec, Lesson, ParamValue, Probe, SimulationResult, Wire } from './types';
 
 type ExperimentKind =
@@ -48,6 +49,7 @@ export interface LessonExperimentResult {
   modelNote: string;
   expected: number;
   tolerance: number;
+  error: NumericalErrorReport;
   /** Whether the simulated value agrees with the documented calculation target. */
   passed: boolean;
   range?: { minimum: number; maximum: number };
@@ -164,6 +166,8 @@ const SPECS: Record<string, ExperimentSpec> = {
   'repair-verification': { projectId: 'led-circuit', kind: 'dc-current', component: 'D1', modelNote: 'Healthy reference current from a fresh DC simulation.' },
   'filter-phase': { projectId: 'high-pass-filter', kind: 'ac-response', input: acInput('V1'), output: acOutput('R1', '1'), frequency: rcCorner, response: 'phase', modelNote: model.ac },
   'propagation-delay': { circuit: propagationDelayCircuit, kind: 'propagation-delay', input: { componentId: 'IN', pin: '+' }, output: { componentId: 'U1', pin: 'Y' }, duration: 0.002, step: 0.000005, maxPoints: 400, threshold: 2.5, modelNote: 'Sampled zero-order-held behavioral delay; not a vendor propagation-delay specification.' },
+  thermistors: { projectId: 'thermistor-divider', kind: 'dc-voltage', probe: { componentId: 'RT1', pin: '1' }, updates: { RT1: { temperature: 85 } }, modelNote: 'Beta-equation NTC thermistor at 85 °C in a solved resistive divider; not a vendor R-T curve.' },
+  'temperature-calibration': { projectId: 'temperature-sensor', kind: 'dc-voltage', probe: { componentId: 'U1', pin: 'OUT' }, updates: { U1: { temperature: 85, scale: 0.05 } }, modelNote: 'Ideal affine temperature sensor V = offset + scale × temperature; supply pins are high impedance.' },
 };
 
 function specFor(lesson: Lesson): ExperimentSpec | undefined { return SPECS[lesson.id]; }
@@ -218,8 +222,9 @@ function transientSignals(result: SimulationResult, probe: Probe): { times: numb
 function finish(lesson: Lesson, circuit: Circuit, simulation: SimulationResult, value: number, unit: string, label: string, detail: string, modelNote: string, range?: { minimum: number; maximum: number }): LessonExperimentResult {
   const expected = lesson.measurement.expected;
   const tolerance = lesson.measurement.tolerance;
-  const passed = Number.isFinite(value) && Math.abs(value - expected) <= tolerance && (!range || (Number.isFinite(range.minimum) && Number.isFinite(range.maximum)));
-  return { circuit, simulation, value, unit, label, detail, modelNote, expected, tolerance, passed, range };
+  const error = numericalError(value, expected, tolerance);
+  const passed = error.withinTolerance && (!range || (Number.isFinite(range.minimum) && Number.isFinite(range.maximum)));
+  return { circuit, simulation, value, unit, label, detail, modelNote, expected, tolerance, error, passed, range };
 }
 
 function resistanceFromSimulation(circuit: Circuit, simulation: SimulationResult, componentId: string): number {

@@ -16,10 +16,10 @@ function diodeCircuit(temperature: number): Circuit {
   ], [w('w1', ['V1', '+'], ['R1', '1']), w('w2', ['R1', '2'], ['D1', '1']), w('w3', ['D1', '2'], ['GND', 'GND']), w('w4', ['V1', '-'], ['GND', 'GND'])]);
 }
 
-function bjtCircuit(earlyVoltage: number): Circuit {
+function bjtCircuit(earlyVoltage: number, temperature = 25): Circuit {
   return makeCircuit([
     c('VCC', 'dc-source', { voltage: 5 }), c('RC', 'resistor', { resistance: 100000 }),
-    c('VB', 'dc-source', { voltage: 0.4 }), c('Q1', 'bjt-npn', { earlyVoltage }), ground(),
+    c('VB', 'dc-source', { voltage: 0.4 }), c('Q1', 'bjt-npn', { earlyVoltage, temperature }), ground(),
   ], [
     w('w1', ['VCC', '+'], ['RC', '1']), w('w2', ['RC', '2'], ['Q1', 'C']), w('w3', ['Q1', 'E'], ['GND', 'GND']),
     w('w4', ['VB', '+'], ['Q1', 'B']), w('w5', ['VB', '-'], ['GND', 'GND']), w('w6', ['VCC', '-'], ['GND', 'GND']),
@@ -63,6 +63,23 @@ describe('semiconductor and op-amp model references', () => {
     const withoutEarly = simulateCircuit(withoutEarlyCircuit, { analysis: 'dc' });
     const withEarly = simulateCircuit(withEarlyCircuit, { analysis: 'dc' });
     expect(getComponentCurrent(withEarly, 'Q1')).toBeGreaterThan(getComponentCurrent(withoutEarly, 'Q1') * 1.001);
+  });
+
+  it('matches analytical BJT junction current at two temperatures', () => {
+    const coldCircuit = bjtCircuit(0, 25);
+    const hotCircuit = bjtCircuit(0, 85);
+    const cold = simulateCircuit(coldCircuit, { analysis: 'dc' });
+    const hot = simulateCircuit(hotCircuit, { analysis: 'dc' });
+    const vbe = 0.4;
+    const coldExpected = 1e-14 * (Math.exp(vbe / 0.025) - 1);
+    const hotThermal = 0.025 * (358.15 / 298.15);
+    const temperatureFactor = (358.15 / 298.15) ** 3 * Math.exp(1.12 / 8.617333262e-5 * (1 / 298.15 - 1 / 358.15));
+    const hotExpected = 1e-14 * temperatureFactor * (Math.exp(vbe / hotThermal) - 1);
+    const coldActual = cold.operatingPoint.componentCurrents.Q1[1];
+    const hotActual = hot.operatingPoint.componentCurrents.Q1[1];
+    expect(Math.abs(coldActual / coldExpected - 1)).toBeLessThan(1e-3);
+    expect(Math.abs(hotActual / hotExpected - 1)).toBeLessThan(1e-3);
+    expect(hotActual).toBeGreaterThan(coldActual);
   });
 
   it('includes MOSFET channel-length modulation in saturation', () => {

@@ -7,9 +7,11 @@ import { Icon } from '../Icon';
 
 interface Candidate { id: string; label: string }
 
-export function DiagnosisCheck({ mission, evidence, onEvaluate }: {
+export function DiagnosisCheck({ mission, evidence, referenceEvidence = [], onEvaluate }: {
   mission: RepairMission;
   evidence: number[];
+  /** Fresh readings from the known-good reference for comparison. */
+  referenceEvidence?: number[];
   onEvaluate: (result: DiagnosisEvaluation) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
@@ -38,8 +40,9 @@ export function DiagnosisCheck({ mission, evidence, onEvaluate }: {
     <div className="diagnostic-heading"><span className="eyebrow">DIAGNOSIS QUALITY</span><h3>Form a hypothesis before repairing</h3></div>
     <p className="diagnosis-help">Select every suspect part or joint, attach probe evidence, and explain what you expect. A passing score requires all active faults and no false positives.</p>
     <details className="diagnosis-hint"><summary><Icon name="hint" size={13} />Diagnostic hint</summary><p>{rmsEvidence ? 'Capture several complete switching cycles and compare RMS with the known-good expectation.' : mission.verification.quantity === 'frequency' ? 'Acquire the output waveform and compare its period with the expected frequency.' : mission.verification.quantity === 'current' ? 'Compare the simulated branch current with the healthy reference; an open path should interrupt current.' : 'Measure the listed test point relative to its reference and compare the solved voltage with the healthy expectation.'} Change one suspect at a time and record why the reading supports or rejects it.</p><p>{mission.safetyNote}</p></details>
-    <Field label={rmsEvidence ? 'Evidence from probes A / B · true RMS' : 'Evidence from probes A / B'} hint={evidence.some(Number.isFinite) ? rmsEvidence ? 'Transient RMS readings attached' : 'Simulator-backed readings attached' : 'Place probes and run a simulation first'}>
-      <div className="diagnosis-evidence">{evidence.length ? evidence.map((value, index) => <span key={index}>{index === 0 ? 'A' : 'B'}{rmsEvidence ? ' RMS' : ''}: {Number.isFinite(value) ? `${value.toFixed(4)} V` : '—'}</span>) : <span>No probe readings attached</span>}</div>
+    <Field label={rmsEvidence ? 'Evidence from probes A / B · true RMS' : 'Evidence from probes A / B'} hint={evidence.some(Number.isFinite) ? rmsEvidence ? 'Faulty and known-good transient RMS readings attached' : 'Faulty and known-good simulator-backed readings attached' : 'Place probes and run a simulation first'}>
+      <div className="diagnosis-evidence">{evidence.length ? evidence.map((value, index) => <span key={`faulty-${index}`}><b>{index === 0 ? 'A' : 'B'} faulty{rmsEvidence ? ' RMS' : ''}</b> {Number.isFinite(value) ? `${value.toFixed(4)} V` : '—'}</span>) : <span>No probe readings attached</span>}{referenceEvidence.map((value, index) => <span className="reference" key={`reference-${index}`}><b>{index === 0 ? 'A' : 'B'} known-good{rmsEvidence ? ' RMS' : ''}</b> {Number.isFinite(value) ? `${value.toFixed(4)} V` : '—'}</span>)}</div>
+      <small className="diagnosis-reference-note">Known-good values come from a fresh simulation of the healthy reference; they do not reveal the injected fault.</small>
     </Field>
     <Field label="Diagnostic method">
       <select value={method} onChange={(event) => setMethod(event.target.value as DiagnosisMethod)}><option value="measurement">Measurement</option><option value="visual">Visual inspection</option><option value="both">Measurement + visual</option></select>

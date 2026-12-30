@@ -31,16 +31,23 @@ export function RepairWorkshop() {
     try { return simulateCircuit(circuit, { analysis: 'tran', duration: 0.005, maxPoints: 300 }); }
     catch { return null; }
   }, [circuit]);
-  const probeEvidence = useMemo(() => [probeA, probeB].map((probe) => {
-    if (!probe || !activeSimulation) return Number.NaN;
-    try {
-      if (activeMission.verification.quantity === 'rms' && activeSimulation.transient) {
-        const key = `pin:${probe.componentId}:${probe.pin}`;
-        return waveformMetrics(activeSimulation.transient.times, activeSimulation.transient.signals[key] ?? []).rms;
-      }
-      return getPinVoltage(activeSimulation, circuit, probe);
-    } catch { return Number.NaN; }
-  }), [activeMission, activeSimulation, circuit, probeA, probeB]);
+  const healthySimulation = useMemo(() => {
+    try { return simulateCircuit(activeMission.healthyCircuit, { analysis: 'tran', duration: 0.005, maxPoints: 300 }); }
+    catch { return null; }
+  }, [activeMission]);
+  const probeEvidence = useMemo(() => {
+    const read = (result: ReturnType<typeof simulateCircuit> | null, sourceCircuit: typeof circuit) => [probeA, probeB].map((probe) => {
+      if (!probe || !result) return Number.NaN;
+      try {
+        if (activeMission.verification.quantity === 'rms' && result.transient) {
+          const key = `pin:${probe.componentId}:${probe.pin}`;
+          return waveformMetrics(result.transient.times, result.transient.signals[key] ?? []).rms;
+        }
+        return getPinVoltage(result, sourceCircuit, probe);
+      } catch { return Number.NaN; }
+    });
+    return { faulty: read(activeSimulation, circuit), reference: read(healthySimulation, activeMission.healthyCircuit) };
+  }, [activeMission, activeSimulation, healthySimulation, circuit, probeA, probeB]);
 
   const selectMission = (mission: RepairMission) => {
     setSelectedId(mission.id);
@@ -101,7 +108,7 @@ export function RepairWorkshop() {
         <div className="diagnostic-heading"><span className="eyebrow">DIAGNOSTIC BENCH</span><h2>Test points & verification</h2></div>
         <div className="diagnostic-instructions"><Icon name="meter" size={16} /><p>Use the A/B buttons on the board or in the multimeter to place probes. Compare the faulty reading with the known-good expectation.</p></div>
         <Multimeter compact result={activeSimulation} />
-        <DiagnosisCheck mission={activeMission} evidence={probeEvidence} onEvaluate={evaluate} />
+        <DiagnosisCheck mission={activeMission} evidence={probeEvidence.faulty} referenceEvidence={probeEvidence.reference} onEvaluate={evaluate} />
         <div className="verification-card"><div className="verification-title"><Icon name="target" size={17} /><span>REPAIR VERIFICATION</span></div><p>Expected: {activeMission.verification.expected} {activeMission.verification.unit} · {activeMission.verification.quantity} at {activeMission.verification.componentId}{activeMission.verification.pin ? `.${activeMission.verification.pin}` : ''}</p><Button variant="primary" icon="play" className="full-width" onClick={verify}>Run repair verification</Button>{verification && <div className={`verification-result ${verification.passed ? 'passed' : 'failed'}`}><Icon name={verification.passed ? 'check' : 'warning'} size={17} /><div><strong>{verification.passed ? 'REPAIR VERIFIED' : 'NOT VERIFIED'}</strong><p>{verification.message}</p><span>Faults remaining {verification.remainingFaults}/{verification.totalFaults} · Expected {Number.isFinite(verification.expected) ? verification.expected.toFixed(4) : '—'} · Actual {Number.isFinite(verification.actual) ? verification.actual.toFixed(4) : '—'} {activeMission.verification.unit}</span></div></div>}</div>
         <div className="diagnostic-footnote"><Icon name="info" size={14} /><span>Active solver: {activeSimulation ? 'transient + DC data available' : 'waiting'}. Verification always runs a fresh simulation.</span></div>
       </aside>

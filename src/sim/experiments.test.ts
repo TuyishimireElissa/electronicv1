@@ -45,4 +45,15 @@ describe('solver-backed academy experiments', () => {
     expect(result.value).toBeCloseTo(0.0002, 8);
     expect(result.simulation.transient?.times.length).toBeGreaterThan(100);
   });
+
+  it('validates thermistor and linear-sensor temperature experiments numerically', () => {
+    const thermistor = runLessonExperiment(LESSON_MAP.thermistors);
+    const resistance = 10000 * Math.exp(3950 * (1 / 358.15 - 1 / 298.15));
+    const expectedVoltage = 5 * resistance / (10000 + resistance);
+    expect(thermistor.value).toBeCloseTo(expectedVoltage, 7);
+    expect(thermistor.error.percent).not.toBeNull();
+    const sensor = runLessonExperiment(LESSON_MAP['temperature-calibration']);
+    expect(sensor.value).toBeCloseTo(4.25, 10);
+    expect(sensor.error.absolute).toBeCloseTo(0, 10);
+  });
 });

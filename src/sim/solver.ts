@@ -1,4 +1,5 @@
 import { getComponentDefinition } from './library';
+import { junctionTemperatureFactor, junctionThermalVoltage, linearTemperatureSensor, thermistorResistance } from './thermal';
 import { buildNetlist, cloneCircuit, componentVoltage, getNetForPin, parseEngineering, pinKey, validateCircuit, type Netlist } from './circuit';
 import type {
   AcPoint, AcResult, Circuit, CircuitComponent, Diagnostic, OperatingPoint, PinRef, SimulationOptions, SimulationResult,
@@ -155,8 +156,7 @@ function resistanceOf(component: CircuitComponent, time = 0, mode: Mode = 'dc'):
   if (component.type === 'thermistor') {
     const r25 = Math.max(1e-9, numberParam(component, 'resistance', 10000));
     const beta = numberParam(component, 'beta', 3950);
-    const temperature = numberParam(component, 'temperature', 25) + 273.15;
-    return r25 * Math.exp(beta * (1 / temperature - 1 / 298.15));
+    return thermistorResistance(r25, beta, numberParam(component, 'temperature', 25));
   }
   return Math.max(1e-9, numberParam(component, 'resistance', component.type === 'resistor' ? 1000 : 1));
 }
@@ -331,7 +331,7 @@ function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: numb
         break;
       }
       case 'sensor':
-        setEquation(0, mode === 'ac' ? 0 : numberParam(component, 'offset', 0) + numberParam(component, 'scale', 0.01) * numberParam(component, 'temperature', 25));
+        setEquation(0, mode === 'ac' ? 0 : linearTemperatureSensor(numberParam(component, 'temperature', 25), numberParam(component, 'scale', 0.01), numberParam(component, 'offset', 0)));
         break;
       case 'opamp': case 'logic':
         // These equations depend on other node voltages and are added by the
@@ -353,16 +353,14 @@ function diodeCurrent(component: CircuitComponent, voltage: number): number {
   const rd = Math.max(0.001, numberParam(component, 'rd', component.type === 'led' ? 15 : 5));
   const emission = Math.max(0.1, numberParam(component, 'emissionCoefficient', 1));
   const referenceThermal = (component.type === 'led' ? 0.12 : 0.025) * emission;
-  const temperatureKelvin = Math.max(1, numberParam(component, 'temperature', 25) + 273.15);
-  const temperatureRatio = temperatureKelvin / 298.15;
-  const thermal = referenceThermal * Math.max(0.1, temperatureRatio);
+  const temperatureC = numberParam(component, 'temperature', 25);
+  const thermal = junctionThermalVoltage(referenceThermal, temperatureC);
   const kneeCurrent = 1e-6;
   const referenceSaturation = Math.max(1e-30, numberParam(component, 'saturationCurrent', kneeCurrent / Math.max(1e-12, safeExp(vf / referenceThermal) - 1)));
   // A simple bandgap temperature law captures the strong increase of junction
   // saturation current with temperature. vf remains the 25 °C knee reference.
   const bandgap = numberParam(component, 'bandgap', component.type === 'led' ? 1.8 : 1.12);
-  const boltzmann = 8.617333262e-5;
-  const temperatureFactor = temperatureRatio ** 3 * safeExp(bandgap / boltzmann * (1 / 298.15 - 1 / temperatureKelvin));
+  const temperatureFactor = junctionTemperatureFactor(temperatureC, bandgap);
   const saturation = Math.max(1e-30, referenceSaturation * temperatureFactor);
   const kneeVoltage = Math.max(0.001, thermal * Math.log(kneeCurrent / saturation + 1));
   if (component.type === 'zener') {
@@ -387,9 +385,16 @@ function terminalCurrents(component: CircuitComponent, voltages: number[]): numb
     const vce = npn ? voltages[0] - voltages[2] : voltages[2] - voltages[0];
     const beta = Math.max(1, numberParam(component, 'beta', 100));
     const saturation = Math.max(0.01, numberParam(component, 'saturation', 0.2));
-    const temperatureKelvin = Math.max(1, numberParam(component, 'temperature', 25) + 273.15);
-    const thermal = 0.025 * Math.max(0.1, temperatureKelvin / 298.15) * Math.max(0.1, numberParam(component, 'emissionCoefficient', 1));
-    const base = Math.max(1e-30, numberParam(component, 'saturationCurrent', 1e-14)) * (safeExp(vbe / thermal) - 1);
+    const temperatureC = numberParam(component, 'temperature', 25);
+    const thermal = junctionThermalVoltage(0.025, temperatureC, numberParam(component, 'emissionCoefficient', 1));
+    // Use the same simplified bandgap saturation-current law as the junction
+    // diode model. At 25 °C the factor is exactly one, preserving legacy DC
+    // references; temperature-dependent beta and vendor charge storage are
+    // still outside this educational model.
+    const bandgap = numberParam(component, 'bandgap', 1.12);
+    const temperatureFactor = junctionTemperatureFactor(temperatureC, bandgap);
+    const saturationCurrent = Math.max(1e-30, numberParam(component, 'saturationCurrent', 1e-14)) * temperatureFactor;
+    const base = saturationCurrent * (safeExp(vbe / thermal) - 1);
     const earlyVoltage = Math.max(0, numberParam(component, 'earlyVoltage', 100));
     const earlyFactor = earlyVoltage > 0 ? 1 + Math.max(0, vce) / earlyVoltage : 1;
     const collector = beta * base * (vce <= 0 ? 0 : vce < saturation ? vce / saturation : 1) * earlyFactor;
@@ -1110,7 +1115,13 @@ function solveAcFrequency(circuit: Circuit, netlist: Netlist, point: OperatingPo
           // its input crosses back out of saturation.
           setVoltageEquation(cx(0));
         } else {
-          equationPin(spec, branch, 'OUT', cx(1));
+          // A single dominant pole gives A(f) = A0 / (1 + j f/fc).
+          // Multiplying the op-amp equation by its denominator keeps the
+          // complex MNA stamp linear: (1 + j f/fc)Vout - A0(V+ - V-) = 0.
+          // bandwidth = 0 preserves the original ideal, frequency-flat model.
+          const bandwidth = numberParam(component, 'bandwidth', 0);
+          const denominator = bandwidth > 0 ? cx(1, frequency / bandwidth) : cx(1);
+          equationPin(spec, branch, 'OUT', denominator);
           equationPin(spec, branch, 'IN+', cx(-gain));
           equationPin(spec, branch, 'IN-', cx(gain));
           b[branch] = cx(0);

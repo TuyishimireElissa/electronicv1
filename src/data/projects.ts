@@ -163,6 +163,13 @@ export const PROJECTS: CircuitProject[] = [
     b.component('dc-source', 'V1', 80, 130, { voltage: 3 }); b.component('connector', 'CN1', 290, 130); b.component('resistor', 'R1', 510, 130, { resistance: 1000 }); b.ground('GND', 700, 230);
     b.wire('V1', '+', 'CN1', '1'); b.wire('CN1', '2', 'R1', '1'); b.wire('R1', '2', 'GND', 'GND'); b.wire('V1', '-', 'GND', 'GND');
   } }),
+  define({ id: 'thermistor-divider', name: 'Thermistor temperature divider', category: 'Sensors', difficulty: 'Intermediate', description: 'An NTC thermistor changes the midpoint of a 5 V resistor divider as its temperature changes.', objectives: ['Apply the beta equation', 'Predict the divider direction', 'Measure temperature-dependent voltage'], expectedResults: ['At 25 °C the equal 10 kΩ divider is approximately 2.5 V', 'At 85 °C the thermistor resistance falls and the midpoint approaches 0.49 V'], suggestedMeasurements: ['Measure RT1 pin 1 at 25 °C and 85 °C', 'Compare the reading with R = R25 × exp(β(1/T − 1/T25))'], faultVariants: ['Open thermistor connection', 'Incorrect beta value'], setup: (b) => {
+    b.component('dc-source', 'V1', 80, 130, { voltage: 5 });
+    b.component('resistor', 'R1', 300, 130, { resistance: 10000 });
+    b.component('thermistor', 'RT1', 540, 130, { resistance: 10000, beta: 3950, temperature: 25 });
+    b.ground('GND', 740, 230);
+    b.wire('V1', '+', 'R1', '1'); b.wire('R1', '2', 'RT1', '1'); b.wire('RT1', '2', 'GND', 'GND'); b.wire('V1', '-', 'GND', 'GND');
+  } }),
 ];
 
 function logicTrainer(b: Builder, type: 'logic-and' | 'logic-or'): void {

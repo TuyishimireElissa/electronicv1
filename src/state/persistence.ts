@@ -89,6 +89,9 @@ export function loadProgress(): LabProgress {
         solved: item.solved === true,
         attempts: typeof item.attempts === 'number' && Number.isFinite(item.attempts) ? Math.max(0, Math.floor(item.attempts)) : 0,
         ...(typeof item.lastAttempt === 'string' ? { lastAttempt: item.lastAttempt } : {}),
+        ...(typeof item.diagnosisScore === 'number' && Number.isFinite(item.diagnosisScore) ? { diagnosisScore: Math.max(0, Math.min(100, item.diagnosisScore)) } : {}),
+        ...(typeof item.diagnosisPassed === 'boolean' ? { diagnosisPassed: item.diagnosisPassed } : {}),
+        ...(typeof item.verificationPassed === 'boolean' ? { verificationPassed: item.verificationPassed } : {}),
       };
     }
   }
@@ -199,7 +202,7 @@ async function deleteProjectDatabase(): Promise<void> {
 }
 
 export async function resetLocalLab(): Promise<void> {
-  for (const key of ['eml:profile', 'eml:settings', 'eml:progress', 'eml:current', LOCAL_PROJECTS]) {
+  for (const key of ['eml:profile', 'eml:settings', 'eml:progress', 'eml:current', 'eml:onboarded', LOCAL_PROJECTS]) {
     try { localStorage.removeItem(key); } catch { /* ignore */ }
   }
   await deleteProjectDatabase();
