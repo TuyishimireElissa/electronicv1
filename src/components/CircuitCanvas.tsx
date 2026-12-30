@@ -10,6 +10,7 @@ interface Point { x: number; y: number }
 type Tool = 'select' | 'wire' | 'pan';
 
 const valueLabel = (component: CircuitComponent): string => {
+  if (component.type === 'switch' && Number(component.params.period) > 0) return `AUTO · ${formatEngineering(Number(component.params.period), 's', 2)}`;
   const entries = Object.entries(component.params).filter(([key]) => ['resistance', 'capacitance', 'inductance', 'voltage', 'amplitude', 'frequency', 'vf', 'vz', 'temperature'].includes(key));
   if (!entries.length) return component.type === 'switch' ? (component.params.closed ? 'CLOSED' : 'OPEN') : component.type;
   const [key, value] = entries[0];

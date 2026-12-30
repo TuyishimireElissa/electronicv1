@@ -132,10 +132,22 @@ function waveformValue(component: CircuitComponent, time: number, mode: Mode): n
   return 0;
 }
 
-function resistanceOf(component: CircuitComponent): number {
+function resistanceOf(component: CircuitComponent, time = 0, mode: Mode = 'dc'): number {
   if (booleanParam(component, 'open')) return Number.POSITIVE_INFINITY;
   if (booleanParam(component, 'short')) return 0.001;
-  if (component.type === 'switch') return booleanParam(component, 'closed', true) ? Math.max(1e-6, numberParam(component, 'resistance', 0.05)) : Number.POSITIVE_INFINITY;
+  if (component.type === 'switch') {
+    const contactResistance = Math.max(1e-6, numberParam(component, 'resistance', 0.05));
+    const period = numberParam(component, 'period', 0);
+    // DC and small-signal AC retain the manual operating point. Transient
+    // analysis samples a piecewise-constant contact state at each time point.
+    if ((mode === 'tran' || mode === 'initial') && Number.isFinite(period) && period > 0) {
+      const duty = Math.min(100, Math.max(0, numberParam(component, 'duty', 50))) / 100;
+      const phase = numberParam(component, 'phase', 0);
+      const cycle = ((time / period - phase) % 1 + 1) % 1;
+      return cycle < duty ? contactResistance : Number.POSITIVE_INFINITY;
+    }
+    return booleanParam(component, 'closed', true) ? contactResistance : Number.POSITIVE_INFINITY;
+  }
   if (component.type === 'fuse') return booleanParam(component, 'blown') ? Number.POSITIVE_INFINITY : Math.max(1e-6, numberParam(component, 'resistance', 0.1));
   if (component.type === 'thermistor') {
     const r25 = Math.max(1e-9, numberParam(component, 'resistance', 10000));
@@ -205,7 +217,7 @@ function createSystem(circuit: Circuit, netlist: Netlist, mode: Mode, time: numb
     const net = (pin: string) => netlist.pinNets[pinKey(ref(component, pin))];
     switch (component.type) {
       case 'resistor': case 'connector': case 'switch': case 'fuse': case 'thermistor': case 'speaker': case 'lamp': {
-        const resistance = resistanceOf(component);
+        const resistance = resistanceOf(component, time, mode);
         addConductance(system, net('1'), net('2'), Number.isFinite(resistance) ? 1 / resistance : 0);
         break;
       }
@@ -648,7 +660,7 @@ function pointFromSolution(solved: SolvedSystem): OperatingPoint {
       }
       componentCurrents[component.id] = currents;
     } else {
-      const resistance = resistanceOf(component);
+      const resistance = resistanceOf(component, system.time, system.mode);
       const voltage = (definition.pins[0] && definition.pins[1]) ? (nodeVoltages[system.netlist.pinNets[pinKey(ref(component, definition.pins[0].name))]] ?? 0) - (nodeVoltages[system.netlist.pinNets[pinKey(ref(component, definition.pins[1].name))]] ?? 0) : 0;
       componentCurrents[component.id] = [Number.isFinite(resistance) ? voltage / resistance : 0, Number.isFinite(resistance) ? -voltage / resistance : 0];
     }
@@ -819,6 +831,13 @@ function runTransient(circuit: Circuit, netlist: Netlist, dc: SolvedSystem, opti
   captureSignals(initial.solved.system, initial.solved.x, initial.solved.point, signals);
   let last = initial.solved;
   const diagnostics: Diagnostic[] = [];
+  for (const component of circuit.components) {
+    if (component.type !== 'switch') continue;
+    const period = numberParam(component, 'period', 0);
+    if (period > 0 && period < actualStep * 2) {
+      diagnostics.push({ severity: 'warning', componentId: component.id, message: `${component.refdes} contact period is shorter than two transient timesteps; reduce the timestep to resolve its switching waveform.` });
+    }
+  }
   for (let index = 1; index <= count; index += 1) {
     const time = index * actualStep;
     previous.dt = actualStep;
@@ -969,7 +988,7 @@ function solveAcFrequency(circuit: Circuit, netlist: Netlist, point: OperatingPo
   for (const component of circuit.components) {
     switch (component.type) {
       case 'resistor': case 'connector': case 'switch': case 'fuse': case 'thermistor': case 'speaker': case 'lamp': {
-        const resistance = resistanceOf(component);
+        const resistance = resistanceOf(component, 0, 'ac');
         acConductance(base, A, net(component, '1'), net(component, '2'), Number.isFinite(resistance) ? cx(1 / resistance) : cx(0));
         break;
       }

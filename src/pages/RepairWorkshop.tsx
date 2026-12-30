@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLab } from '../state/LabContext';
 import { MISSIONS, MISSION_MAP } from '../data/missions';
 import { getPinVoltage, simulateCircuit } from '../sim/solver';
+import { waveformMetrics } from '../sim/measurements';
 import { randomizeMissionFault, verifyMission, type RepairVerification } from '../sim/repair';
 import type { DiagnosisEvaluation } from '../sim/diagnosis';
 import type { RepairMission } from '../sim/types';
@@ -32,8 +33,14 @@ export function RepairWorkshop() {
   }, [circuit]);
   const probeEvidence = useMemo(() => [probeA, probeB].map((probe) => {
     if (!probe || !activeSimulation) return Number.NaN;
-    try { return getPinVoltage(activeSimulation, circuit, probe); } catch { return Number.NaN; }
-  }), [activeSimulation, circuit, probeA, probeB]);
+    try {
+      if (activeMission.verification.quantity === 'rms' && activeSimulation.transient) {
+        const key = `pin:${probe.componentId}:${probe.pin}`;
+        return waveformMetrics(activeSimulation.transient.times, activeSimulation.transient.signals[key] ?? []).rms;
+      }
+      return getPinVoltage(activeSimulation, circuit, probe);
+    } catch { return Number.NaN; }
+  }), [activeMission, activeSimulation, circuit, probeA, probeB]);
 
   const selectMission = (mission: RepairMission) => {
     setSelectedId(mission.id);

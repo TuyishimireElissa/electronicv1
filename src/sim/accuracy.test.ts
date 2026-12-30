@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildNetlist, getNetForPin } from './circuit';
 import { PROJECT_MAP } from '../data/projects';
 import { makeComponent } from './library';
-import { getPinVoltage, simulateCircuit } from './solver';
+import { getComponentCurrent, getPinVoltage, simulateCircuit } from './solver';
+import { waveformMetrics } from './measurements';
 import type { Circuit, CircuitComponent, Probe, SimulationResult, Wire } from './types';
 
 const component = (id: string, type: CircuitComponent['type'], params: Record<string, string | number | boolean> = {}) => makeComponent(type, id, id, 0, 0, params);
@@ -130,6 +131,44 @@ describe('analytical simulation references', () => {
       const result = simulateCircuit(candidate, { analysis: 'dc' });
       expect(getPinVoltage(result, candidate, { componentId: 'U1', pin: 'Y' })).toBeCloseTo(expected, 1);
     }
+  });
+
+  it('matches the catalog RC low-pass cutoff and phase', () => {
+    const source = PROJECT_MAP['low-pass-filter'].circuit;
+    const cutoff = 1 / (2 * Math.PI * 1000 * 1e-6);
+    const result = simulateCircuit(source, { analysis: 'ac', frequencies: [cutoff] });
+    const output = acVoltage(result, source, { componentId: 'C1', pin: '1' });
+    expect(output.magnitude).toBeCloseTo(Math.SQRT1_2, 3);
+    expect(output.phase).toBeCloseTo(-45, 2);
+  });
+
+  it('matches the loaded OR truth table and its 1 kΩ load current', () => {
+    const source = PROJECT_MAP['logic-or'].circuit;
+    for (const [first, second, expected] of [[false, false, 0], [false, true, 5], [true, false, 5], [true, true, 5]] as const) {
+      const candidate = { ...source, components: source.components.map((item) => item.type === 'switch' ? { ...item, params: { ...item.params, closed: item.id === 'S1' ? first : second } } : item) };
+      const result = simulateCircuit(candidate, { analysis: 'dc' });
+      expect(getPinVoltage(result, candidate, { componentId: 'U1', pin: 'Y' })).toBeCloseTo(expected, 1);
+      expect(getComponentCurrent(result, 'R3')).toBeCloseTo(expected / 1000, 5);
+    }
+  });
+
+  it('switches the catalog relay lamp from its coil pickup voltage', () => {
+    const source = PROJECT_MAP['relay-driver'].circuit;
+    const closed = simulateCircuit(source, { analysis: 'dc' });
+    const openCircuit = { ...source, components: source.components.map((item) => item.id === 'S1' ? { ...item, params: { ...item.params, closed: false, period: 0 } } : item) };
+    const open = simulateCircuit(openCircuit, { analysis: 'dc' });
+    expect(getPinVoltage(closed, source, { componentId: 'L1', pin: '1' })).toBeCloseTo(5 * 20 / 20.1, 3);
+    expect(getComponentCurrent(closed, 'K1')).toBeCloseTo(5 / 400, 5);
+    expect(getPinVoltage(open, openCircuit, { componentId: 'L1', pin: '1' })).toBeCloseTo(0, 6);
+  });
+
+  it('measures the catalog timer output period and levels', () => {
+    const source = PROJECT_MAP['timer-555'].circuit;
+    const result = simulateCircuit(source, { analysis: 'tran', duration: 0.003, step: 0.000005, maxPoints: 600 });
+    const metrics = waveformMetrics(result.transient?.times ?? [], result.transient?.signals['pin:U1:OUT'] ?? []);
+    expect(Math.abs(metrics.frequency - 1000)).toBeLessThan(5);
+    expect(metrics.minimum).toBeCloseTo(0, 5);
+    expect(metrics.maximum).toBeCloseTo(5, 5);
   });
 
   it('turns the NPN switch off when its base drive is removed', () => {

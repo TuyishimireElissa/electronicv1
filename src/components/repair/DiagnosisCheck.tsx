@@ -28,6 +28,7 @@ export function DiagnosisCheck({ mission, evidence, onEvaluate }: {
   ], [mission]);
   useEffect(() => { setSelected([]); setReasoning(''); setResult(null); }, [mission]);
   const toggle = (id: string) => setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const rmsEvidence = mission.verification.quantity === 'rms';
   const score = () => {
     const evaluation = evaluateDiagnosis(mission, { faultIds: selected, method, reasoning, evidence });
     setResult(evaluation);
@@ -36,8 +37,8 @@ export function DiagnosisCheck({ mission, evidence, onEvaluate }: {
   return <section className="diagnosis-check" aria-label="Diagnosis quality check">
     <div className="diagnostic-heading"><span className="eyebrow">DIAGNOSIS QUALITY</span><h3>Form a hypothesis before repairing</h3></div>
     <p className="diagnosis-help">Select every suspect part or joint, attach probe evidence, and explain what you expect. A passing score requires all active faults and no false positives.</p>
-    <Field label="Evidence from probes A / B" hint={evidence.some(Number.isFinite) ? 'Simulator-backed readings attached' : 'Place probes and run a simulation first'}>
-      <div className="diagnosis-evidence">{evidence.length ? evidence.map((value, index) => <span key={index}>{index === 0 ? 'A' : 'B'}: {Number.isFinite(value) ? `${value.toFixed(4)} V` : '—'}</span>) : <span>No probe readings attached</span>}</div>
+    <Field label={rmsEvidence ? 'Evidence from probes A / B · true RMS' : 'Evidence from probes A / B'} hint={evidence.some(Number.isFinite) ? rmsEvidence ? 'Transient RMS readings attached' : 'Simulator-backed readings attached' : 'Place probes and run a simulation first'}>
+      <div className="diagnosis-evidence">{evidence.length ? evidence.map((value, index) => <span key={index}>{index === 0 ? 'A' : 'B'}{rmsEvidence ? ' RMS' : ''}: {Number.isFinite(value) ? `${value.toFixed(4)} V` : '—'}</span>) : <span>No probe readings attached</span>}</div>
     </Field>
     <Field label="Diagnostic method">
       <select value={method} onChange={(event) => setMethod(event.target.value as DiagnosisMethod)}><option value="measurement">Measurement</option><option value="visual">Visual inspection</option><option value="both">Measurement + visual</option></select>

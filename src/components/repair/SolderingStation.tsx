@@ -3,6 +3,7 @@ import { useLab } from '../../state/LabContext';
 import { getComponentDefinition } from '../../sim/library';
 import { parseEngineering } from '../../sim/circuit';
 import { measureResistance } from '../../sim/measurements';
+import { replacementParameters } from '../../sim/repair';
 import type { CircuitComponent, RepairMission, Wire } from '../../sim/types';
 import { Icon } from '../Icon';
 import { Badge, Button, Field, Modal } from '../ui';
@@ -55,9 +56,7 @@ export function SolderingStation({ mission, onClose, onVerify }: { mission: Repa
     const reference = mission.healthyCircuit.components.find((component) => component.id === base.id) ?? base;
     const definition = getComponentDefinition(base.type);
     const reversed = orientation === 'reversed' && definition.pins.length === 2;
-    const params = { ...base.params };
-    delete params.open; delete params.short; delete params.blown;
-    if (base.type === 'switch') params.closed = reference.type === 'switch' ? reference.params.closed === true : true;
+    const params = replacementParameters(base, reference);
     if (parameterKey && replacementValue !== '') {
       const parsedValue = parseEngineering(replacementValue);
       params[parameterKey] = Number.isFinite(parsedValue) ? parsedValue : replacementValue;

@@ -184,7 +184,7 @@ export interface Lesson {
   challenge?: string;
 }
 
-export type FaultKind = 'open' | 'short' | 'wrong-value' | 'degraded-capacitor' | 'failed-diode' | 'broken-joint' | 'faulty-switch' | 'failed-transistor';
+export type FaultKind = 'open' | 'short' | 'wrong-value' | 'degraded-capacitor' | 'failed-diode' | 'broken-joint' | 'faulty-switch' | 'intermittent-switch' | 'failed-transistor';
 
 export interface FaultSpec {
   kind: FaultKind;
@@ -192,6 +192,12 @@ export interface FaultSpec {
   wireId?: string;
   parameter?: string;
   value?: number | boolean | string;
+  /** Period in seconds for an intermittent switch contact. */
+  period?: number;
+  /** Closed fraction of the period, from 0 to 100 percent. */
+  duty?: number;
+  /** Phase offset in cycles, from 0 to 1. */
+  phase?: number;
   description: string;
 }
 
@@ -209,7 +215,7 @@ export interface RepairMission {
   /** Alternative primary faults used by the randomized training workflow. */
   faultVariants?: FaultSpec[];
   testPoints: Probe[];
-  verification: { componentId: string; pin?: string; quantity: 'voltage' | 'current' | 'frequency'; expected: number; tolerance: number; unit: string };
+  verification: { componentId: string; pin?: string; quantity: 'voltage' | 'current' | 'frequency' | 'rms'; expected: number; tolerance: number; unit: string };
   safetyNote: string;
 }
 

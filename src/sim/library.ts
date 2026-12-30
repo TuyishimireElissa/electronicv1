@@ -55,9 +55,16 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
   },
   {
     type: 'switch', name: 'Switch', category: 'Controls', symbol: 'switch', pins: twoPins(),
-    description: 'Manual open or closed connection.',
-    defaults: { closed: true, resistance: 0.05 }, parameters: [bool('closed', 'Closed'), num('resistance', 'Contact resistance', 'Ω', 0.001, 1e6, 0.01)],
-    model: 'Ideal switched contact with a small finite contact resistance.',
+    description: 'Manual or periodically switching contact.',
+    defaults: { closed: true, resistance: 0.05, period: 0, duty: 50, phase: 0 },
+    parameters: [
+      bool('closed', 'Closed (DC/AC state)'),
+      num('resistance', 'Contact resistance', 'Ω', 0.001, 1e6, 0.01),
+      num('period', 'Contact period (0 = manual)', 's', 0, 10, 0.001),
+      num('duty', 'Closed duty cycle', '%', 0, 100, 1),
+      num('phase', 'Phase offset', 'cycles', 0, 1, 0.01),
+    ],
+    model: 'Finite contact resistance. A positive period enables periodic transient contact; DC/AC use the manual closed state.',
   },
   {
     type: 'potentiometer', name: 'Potentiometer', category: 'Controls', symbol: 'potentiometer', pins: [pin('1', '1', -42, 0), pin('2', 'wiper', 0, 42), pin('3', '3', 42, 0)],

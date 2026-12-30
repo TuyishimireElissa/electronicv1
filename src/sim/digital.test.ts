@@ -44,8 +44,12 @@ describe('transient digital state', () => {
     expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === 'error')).toEqual([]);
     const times = result.transient?.times ?? [];
     const q = result.transient?.signals['pin:U1:Q'] ?? [];
+    const qbar = result.transient?.signals['pin:U1:Qbar'] ?? [];
     expect(sampledValue(times, q, 0.001)).toBeGreaterThan(4);
     expect(sampledValue(times, q, 0.101)).toBeLessThan(1);
     expect(sampledValue(times, q, 0.201)).toBeGreaterThan(4);
+    expect(sampledValue(times, qbar, 0.001)).toBeCloseTo(5 - sampledValue(times, q, 0.001), 5);
+    expect(sampledValue(times, qbar, 0.101)).toBeCloseTo(5 - sampledValue(times, q, 0.101), 5);
+    expect(sampledValue(times, qbar, 0.201)).toBeCloseTo(5 - sampledValue(times, q, 0.201), 5);
   });
 });

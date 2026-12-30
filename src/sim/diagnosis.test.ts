@@ -25,6 +25,10 @@ describe('multi-fault repair training', () => {
       for (const random of [0, 0.5, 0.999]) {
         const randomized = randomizeMissionFault(candidate, () => random);
         expect(activeFaults(randomized, randomized.circuit)).toHaveLength(1 + (candidate.additionalFaults?.length ?? 0));
+        const faulty = verifyMission(randomized, randomized.circuit);
+        expect(faulty.faultActive).toBe(true);
+        expect(faulty.passed).toBe(false);
+        expect(faulty.referenceMatches).toBe(true);
         expect(verifyMission(randomized, randomized.healthyCircuit).passed).toBe(true);
       }
     }
