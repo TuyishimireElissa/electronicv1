@@ -1,0 +1,12 @@
+.board-profile-selector { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--panel-soft); }
+.board-profile-selector > label { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+.board-profile-selector select { min-width: 205px; padding: 7px 8px; font-size: 10px; }
+.board-profile-selector > div { min-width: 0; }
+.board-profile-selector strong { color: var(--text-soft); font-size: 10px; }
+.board-profile-selector p { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+.pin-map-note { margin-top: 9px; color: var(--muted); font-size: 9px; line-height: 1.45; }
+@media (max-width: 700px) {
+  .board-profile-selector { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .board-profile-selector > label { width: 100%; }
+  .board-profile-selector select { flex: 1; min-width: 0; }
+}

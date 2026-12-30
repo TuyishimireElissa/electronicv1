@@ -2,20 +2,17 @@
 
 ## What is playable now
 
-The **Virtual lab** navigation item opens a separate, offline professional workbench. The original **Workshop** remains the default route, and the existing Circuit Studio, Free bench, instruments, lessons, missions, saved projects, backups, and career game remain available.
+The **Virtual lab** navigation item opens a separate, offline professional workbench. The original **Workshop** remains the default route. Circuit Studio, Free bench, instruments, lessons, missions, saved projects, backups, and the career game remain available.
 
-The first verified playable slice contains:
+The Virtual lab has five tabs:
 
-- **830-point and 400-point breadboards** with individually addressable holes and solver-connected internal nets.
-- A parts bin, two-terminal placement workflow, orientation swapping, zoom, keyboard hole navigation, probe placement, and local board import/export.
-- A DT-830B-style educational meter with DC voltage, resistance, continuity, diode, and current modes. Readings come from the existing MNA solver and copied-circuit measurement functions.
-- A working series LED/button example and a guided **dark LED** repair mission. The mission requires evidence, replacement, and fresh verification; it cannot pass with the open LED fault present.
-- An **Arduino Uno R3 behavioral firmware workbench** with a restricted parser/interpreter, code editor, serial monitor, GPIO, analog input, PWM, delays/millis, serial output, input interrupts, and behavioral Wire/SPI traces.
-- Environmental controls for temperature, humidity, distance, pressure, light, load, and motion. DHT11-style and HC-SR04-style firmware examples produce controller-generated serial readings.
-- A searchable catalogue with **109 entries**, status labels, functions, parameters, compatibility, exercises, limitations, and model references.
-- A 12-pathway professional coverage map and an explicit repair-mission coverage checklist. Planned items are not represented as completed.
+- **Breadboard workbench:** 830- and 400-point boards with individually addressable holes, internal nets, parts placement, orientation swapping, zoom, keyboard hole navigation, probes, and local import/export.
+- **Arduino rework:** a solver-backed open-J2 mission with tool selection, safety interlocks, inspection, measurement, desoldering, replacement, soldering, and fresh verification.
+- **Firmware & sensors:** a restricted C-like interpreter, serial monitor, environmental controls, exercises, and eight declared board profiles.
+- **Component drills:** selected peripheral readouts, a solver-backed DC motor/driver, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
+- **Catalogue & academy:** the audited 111-entry catalogue, verification references, twelve professional pathway notes, and repair-mission coverage.
 
-See [the complete coverage checklist](PROFESSIONAL_LAB_COVERAGE.md) and [the development roadmap](DEVELOPMENT_ROADMAP.md).
+The catalogue contains **8 functional, 42 behavioral, and 61 planned entries**. Functional means an existing solver/instrument workflow is available; behavioral means an explicitly simplified interactive model is available; planned means catalogue/reference information only. Planned entries are not interactive completions. See [the item-by-item checklist](PROFESSIONAL_LAB_COVERAGE.md).
 
 ## Breadboard electrical model
 
@@ -41,13 +38,13 @@ The four rails are **continuous educational rails**. This is a deliberate simpli
 
 `src/lab/breadboard.ts` translates placements into the existing `Circuit`, `CircuitComponent`, and `Wire` structures. Holes on the same internal net become solver net connections. The original solver, project schema, and repair engine are reused rather than replaced by a decorative LED calculation.
 
-Supported board parts in the first slice are resistors, LEDs, buttons, DC sources, jumpers, capacitors, diodes, Zener diodes, LDRs, motors, speakers, and lamps. LED pin 1 is the anode and pin 2 is the cathode. DC source pin `+` is positive and pin `-` is negative. **Swap orientation** reverses the two terminals and therefore changes the solved behavior.
+Supported board parts are resistors, LEDs, buttons, DC sources, jumpers, capacitors, diodes, Zener diodes, LDRs, motors, speakers, and lamps. LED pin 1 is the anode and pin 2 is the cathode. DC source pin `+` is positive and pin `-` is negative. **Swap orientation** reverses the two terminals and therefore changes the solved behavior.
 
-The meter can place probes on any hole. If a hole is empty but belongs to a connected net, a representative terminal on that net is used. An unconnected net produces an explicit warning instead of a made-up reading.
+The meter can place probes on any hole. If a hole is empty but belongs to a connected net, a representative terminal on that net is used. An unconnected net produces an explicit warning instead of a made-up reading. The breadboard meter supports the implemented DC voltage, current, resistance, continuity, and diode modes; the separate main instrument bench also provides its existing AC measurement workflow.
 
 ### LED repair evidence
 
-The guided mission loads a known-good 5 V source, closed button, and an open LED fault. Its evidence workflow uses:
+The guided breadboard mission loads a known-good 5 V source, closed button, and an open LED fault. Its evidence workflow uses:
 
 1. Powered-circuit source current and LED forward behavior from a fresh DC solve.
 2. An isolated 5 V / 1 kΩ forward-bias test of the LED, avoiding alternate board paths and avoiding an ideal current source into an open junction.
@@ -56,7 +53,23 @@ The guided mission loads a known-good 5 V source, closed button, and an open LED
 
 A failed verification leaves the mission uncompleted. Replacement and verification are separate actions. The panel awards 150 XP only after a passing fresh solve.
 
-## Firmware model and limits
+## Arduino rework mission
+
+The **Arduino rework** tab is independent of the ordinary breadboard save. It loads a 5 V Uno-like supply, a healthy LED, a behavioral sensor gate, and an open J2 link. The mission requires the following actual state transitions:
+
+1. Select the screwdriver, choose the **115-in-1 precision set and PH1 bit**, and remove the enclosure screws. The 31-in-1 set and a flat/non-PH1 bit are rejected.
+2. Isolate the 5 V supply. Desoldering and soldering also require the ESD mat, wrist strap, heat mat, fume-extractor checklist item, and helping-hands clamp. These are training interlocks, not physical safety certification.
+3. Select the microscope and inspect J2. Select both probes and take continuity/resistance evidence; an open joint is shown as OL rather than an infinite numeric resistance.
+4. Record the evidence-supported **Open J2 connection** diagnosis.
+5. Select the desoldering pump to remove J2, then select tweezers and click the two J2 pads to place a known-good replacement.
+6. Enable **0.8 mm solder wire**, use the educational **300–360 °C** range, select the soldering iron, and solder J2. Missing solder or an out-of-range temperature is rejected without changing the circuit.
+7. Read the behavioral DHT11-style temperature/humidity inputs and enable the controller gate. Restore power and choose **Verify repair**.
+
+Completion requires diagnosis, replacement, a soldered joint, sensor evidence, fresh solver current, and low J2 continuity resistance. Export/import uses a versioned mission JSON file. **Open in schematic studio** copies the translated circuit into a new schematic project; existing saved projects are not overwritten.
+
+The mission does not simulate heat transfer, solder alloy/wetting, fumes, ESD physics, optical microscopy, AVR execution, or calibrated DHT11/HC-SR04 measurements.
+
+## Firmware model and board profiles
 
 `src/lab/firmware.ts` is a small deterministic interpreter for a documented C-like Arduino subset. It does **not** use `eval`, does not execute arbitrary JavaScript, and does not claim AVR, ARM, ESP32, or compiled-firmware emulation.
 
@@ -70,51 +83,84 @@ Supported behavior includes:
 - Behavioral `Wire` and `SPI` method traces. These are event traces, not physical bus arbitration, device registers, or external-service data.
 - `tone`/`noTone` event traces; no physical audio is guaranteed.
 
-The Uno map is explicitly behavioral: D0–D13, A0–A5, 5 V behavioral supply, and PWM on D3, D5, D6, D9, D10, and D11. Exact board revisions and electrical characteristics must be checked against vendor documentation before hardware use.
+The selector exposes these declared behavioral profiles. Pin counts describe the simulator map, not a validated manufacturer pinout for every revision.
 
-Environmental analog channels are educational mappings:
+| Profile | Declared digital pins | Analog aliases | PWM pins | ADC |
+| --- | --- | --- | --- | ---: |
+| Arduino Uno R3 | D0–D13 | A0–A5 | D3, D5, D6, D9, D10, D11 | 10 bit |
+| Arduino Nano | D0–D19 | A0–A7 | D3, D5, D6, D9, D10, D11 | 10 bit |
+| Arduino Mega 2560 | D0–D53 | A0–A15 | D2–D13, D44–D46 | 10 bit |
+| Arduino Leonardo | D0–D13, D18–D23 | A0–A11 | D3, D5, D6, D9, D10, D11, D13 | 10 bit |
+| Arduino Micro | D0–D13, D18–D23 | A0–A11 | D3, D5, D6, D9, D10, D11, D13 | 10 bit |
+| ESP32 development board | Declared 20-pin subset | A0–A7 behavioral aliases | Declared 10-pin subset | 12 bit |
+| WeMos D1 ESP8266 | D0–D8, TX, RX | A0 only | D1–D8 | 10 bit |
+| ESP8266 NodeMCU V3 | D0–D8, TX, RX | A0 only | D1–D8 | 10 bit |
+
+`src/lab/boards.test.ts` checks every profile's declared GPIO/PWM/analog support, ADC saturation, unsupported pins, and references. `src/lab/firmware.test.ts` also checks board-specific maps and ESP8266 raw-GPIO aliases. The ESP32 A0–A7 labels are behavioral ADC aliases, not claimed physical header numbers. Leonardo/Micro A6–A11 share physical digital pins and are not independent headers. WeMos/NodeMCU A0 is shared by the environmental aliases and is not a set of independent physical ADCs.
+
+Environmental analog channels for the standard profiles are educational mappings:
 
 | Control | Firmware channel | Mapping |
 | --- | --- | --- |
-| Distance 0–100 cm | A0 | clamped distance / 100 × 1023 |
-| Temperature 0–125 °C | A1 | clamped temperature / 125 × 1023 |
-| Humidity 0–100% | A2 | humidity / 100 × 1023 |
-| Light 0–1000 lux | A3 | light / 1000 × 1023 |
-| Load 0–1 kg | A4 | load / 1 × 1023 |
-| Motion | A5 and D2 | high when motion is enabled |
+| Distance 0–100 cm | A0 | clamped distance / 100 × ADC maximum |
+| Temperature 0–125 °C | A1 | clamped temperature / 125 × ADC maximum |
+| Humidity 0–100% | A2 | humidity / 100 × ADC maximum |
+| Light 0–1000 lux | A3 | light / 1000 × ADC maximum |
+| Load 0–1 kg | A4 | load / 1 × ADC maximum |
+| Motion | A5 and the profile motion pin | high when motion is enabled |
 
-The DHT11-style and HC-SR04-style examples convert these counts back to engineering units in firmware and print the result to the serial monitor. These are not calibrated sensor measurements. Pressure is a control for future peripheral work, not a claimed barometric sensor model.
+The DHT11-style and HC-SR04-style examples convert these counts back to engineering units in firmware and print the result to the serial monitor. Pressure remains a planned catalogue model; there is no active pressure input or sensor transfer function. On the ESP8266 profiles, only the distance A0 channel and digital motion input are exposed; temperature, humidity, light, load, and pressure are not independent simulated channels in that UI.
 
 The firmware exercise checks inspect actual snapshot state: elapsed simulated time, serial text, pin/PWM state, changed environmental input, or interrupt count. They do not award completion for merely opening an example.
 
-## Catalogue and academy status
+## Component drills
 
-- **Functional**: an existing solver/instrument workflow is available.
-- **Behavioral**: an explicitly simplified interactive model is available.
-- **Planned**: catalogue/reference information only; no interactive behavior is claimed.
+The **Component drills** tab contains five workflows:
 
-The original Academy still contains its eight complete lesson pathways. The professional catalogue adds a 12-pathway coverage map so the requested subjects are visible without pretending that all 12 are complete. Existing lessons and progress records are unchanged.
+- **Sensor & display peripherals:** HC-SR501 motion state, DS3231-style RTC seconds, two-line I²C LCD text, four-line OLED text, TM1637-style numeric text, 4×5 keypad position, offline RFID tag readout, offline SIM800L session state, a local Micro-SD filename list, and a 0–1 kg load-cell/HX711-style voltage mapping.
+- **DC motor & driver:** supply voltage, series resistance, back-EMF, driver enable, and PWM produce a shared-solver current/power result. It does not model torque, speed, commutation, induction, thermal limits, or an exact L298N.
+- **Power converters:** MB102-style output/headroom, generic buck, and generic boost equations with load and efficiency controls. They do not model switching ripple, regulation loops, thermal behavior, or manufacturer efficiency curves.
+- **PC compatibility bench:** generic motherboard/CPU/RAM/cooler/case/PSU/GPU/storage selections produce visible compatibility checks and a simulated POST gate. It does not execute a BIOS or assemble physical hardware; individual PC catalogue parts remain planned.
+- **RJ45 continuity repair:** eight T568B-style destinations, open faults, crimp state, solver-backed continuity readings, and repair actions. It does not certify a physical cable, connector, or network link.
 
-The catalogue deliberately does not invent exact manufacturer specifications. Planned entries say to confirm the exact variant, pinout, dimensions, ratings, and datasheet. Generic or incomplete variants are labelled as such. External-service modules, when implemented later, must use explicitly simulated data and must not imply a live network connection.
+The drill controls are local React state; they are not a hardware peripheral or a persistent filesystem.
+
+## Measurement bench and current limiting
+
+The existing ten instrument views remain available: multimeter, oscilloscope, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal camera, component tester, and Bode plot.
+
+The logic analyzer initializes eight educational channel selectors, thresholds available transient signals, and exports CSV. Its finite sample set is **not** a validated 24 MHz hardware sample-rate or bandwidth model, and it does not provide controller-specific capture.
+
+The bench supply edits real DC-source parameters and runs the solver. Current limiting now uses a bounded voltage search rather than a proportional voltage jump, so a nonlinear LED load can remain near the requested current instead of collapsing below its knee. The regression checks both the numerical current and the browser readout. This is an idealized low-voltage source model; **physical isolation and mains safety are not implemented or certified**.
+
+## Catalogue verification and references
+
+Every catalogue entry has a `verification` field. Non-planned entries point to concrete unit/browser suites; planned entries explicitly say that only the catalogue audit was performed. `src/lab/catalogue.test.ts` enforces unique IDs, the 111-entry total, status totals, category grouping, references, and verification metadata. The generated checklist includes every entry so a status cannot silently drift into an unsupported claim.
+
+External links in board profiles are documentation references, not proof of physical validation. Exact manufacturer variants, pinouts, dimensions, ratings, and datasheets must be confirmed before hardware use. No manufacturer image or exact variant is implied by the generic catalogue artwork.
 
 ## Persistence and compatibility
 
-The professional board uses a separate local-storage key:
+The professional workspaces use separate local-storage keys:
 
 ```text
 eml:professional-breadboard-v1
+eml:professional-firmware-v1
+eml:professional-rework-v1
 ```
 
-It stores a version-1 board object with board size and placements. Firmware drafts and environmental controls use the separate key `eml:professional-firmware-v1`; invalid saved code falls back safely to the working example. Board export/import uses the same validated shape. These keys are independent of existing project files and the full-lab backup format `electronics-master-lab-full-backup`, schema `1`.
+The breadboard stores a version-1 board object with board size and placements. Firmware drafts, environmental controls, and the selected board profile use their own validated draft shape; invalid saved code falls back safely to the working example. The rework mission stores its versioned board and progress and can be exported/imported as JSON. Invalid rework saves are ignored rather than partially restored. Component-drill controls are intentionally local to the drill panel.
 
-**Open in schematic studio** explicitly copies the translated circuit into the existing editor under a new circuit ID and clears the current saved-project reference. Existing saved projects are not overwritten; choosing **Save project** stores the handoff as a new project. Board changes therefore do not silently alter existing projects or backups.
+These keys are independent of existing project files and the full-lab backup format `electronics-master-lab-full-backup`, schema `1`. **Open in schematic studio** explicitly copies the translated circuit into the existing editor under a new circuit ID and clears the current saved-project reference. Existing saved projects are not overwritten; choosing **Save project** stores the handoff as a new project.
+
+Browser storage is local to the browser profile and can depend on the browser and file location. Export a versioned full-lab backup before moving the package, clearing site data, or upgrading.
 
 ## Physical skills still requiring real equipment
 
 This application does not qualify or replace hands-on training for:
 
-- mains voltage, live power supplies, or hazardous electrical work;
-- damaged, swollen, or unknown chemistry lithium batteries and charging safety;
+- mains voltage, live power supplies, physical isolation, or hazardous electrical work;
+- damaged, swollen, or unknown-chemistry lithium batteries and charging safety;
 - real soldering temperature control, fume extraction, ESD protection, and joint inspection;
 - component-specific manufacturer limits, pinouts, dimensions, and datasheet verification;
 - physical multimeter/oscilloscope calibration, probe safety, and measurement uncertainty;
@@ -123,14 +169,14 @@ This application does not qualify or replace hands-on training for:
 
 Use qualified supervision and suitable physical equipment for those skills. Hazardous operations in the simulator are training simulations only.
 
-## Verification record
+## Verification
 
-The focused checks executed during this implementation are:
+Run the focused checks with:
 
-- `npm run typecheck` — passed.
-- `npx vitest run src/lab --reporter=dot` — **3 files, 17 tests passed**.
-- `npx playwright test tests/browser/professional-lab.spec.ts --workers=1` — **4 tests passed** using the sandbox Chromium override.
-- Browser inspection confirmed 830 rendered holes, a 5 V source measurement, failed-then-passed LED repair, non-destructive schematic handoff with IndexedDB verification, firmware serial output, environmental and distance exercise feedback, motion interrupt feedback, catalogue search, firmware draft restore, and a 390 px layout without horizontal document overflow.
-- Final screenshots inspected locally: `.arena/final-professional-desktop.png`, `.arena/final-professional-repair.png`, `.arena/final-professional-firmware.png`, `.arena/final-professional-catalogue.png`, and `.arena/final-professional-mobile.png`. The mobile capture reported zero horizontal document overflow.
+```bash
+npm run typecheck
+npx vitest run src/lab src/sim/solver.test.ts --reporter=dot
+npx playwright test tests/browser/professional-lab.spec.ts tests/browser/rework.spec.ts tests/browser/component-drills.spec.ts tests/browser/instruments.spec.ts --workers=1
+```
 
-Final full verification also passed: **30 unit-test files / 243 tests**, **31/31 serial Playwright tests**, TypeScript, production build, Windows package generation, offline `file://` Virtual lab startup, and ZIP integrity. The final offline HTML is **809,486 bytes**; ZIP SHA-256 is `8c10232b0685bd920d4927be4fde32cf53816e956b224a9fae5c29ec96b85c2b`. Local Linux verification is not a claim of physical Windows execution, remote CI success, or real-hardware validation.
+The final local run passed **33 unit-test files / 291 tests**, TypeScript, the production build, and **38/38 tracked browser tests**, including offline `file://` startup/save/restore. `unzip -t` also passed for the five-file Windows ZIP; its current path, size, and SHA-256 are recorded in [README.md](../README.md). Local Linux browser testing is not a claim of physical Windows execution, remote CI success, calibrated hardware validation, or physical repair qualification.

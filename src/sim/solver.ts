@@ -945,29 +945,53 @@ function runTransient(circuit: Circuit, netlist: Netlist, dc: SolvedSystem, opti
   return { times, signals, finalNodes: last.point.nodes, finalBranchCurrents: last.point.branchCurrents, diagnostics };
 }
 
-function applyCurrentLimits(circuit: Circuit, netlist: Netlist, initial: SolvedSystem): { circuit: Circuit; solved: SolvedSystem; engaged: boolean; diagnostics: Diagnostic[] } {
-  let working = cloneCircuit(circuit);
+function applyCurrentLimits(circuit: Circuit, initial: SolvedSystem): { circuit: Circuit; solved: SolvedSystem; engaged: boolean; diagnostics: Diagnostic[] } {
+  const working = cloneCircuit(circuit);
   let solved = initial;
   const diagnostics: Diagnostic[] = [];
+  const warned = new Set<string>();
   let engaged = false;
-  for (let pass = 0; pass < 5; pass += 1) {
+  const solve = () => { solved = solveDC(working, buildNetlist(working)); };
+  const currentOf = (component: CircuitComponent) => Math.abs(solved.point.branchCurrents[component.id] ?? 0);
+
+  // A proportional voltage scale is not a regulator for a nonlinear load: it
+  // can jump below an LED's knee and stop with nearly zero current. Bisect
+  // between zero (known safe) and the original voltage (known excessive) so
+  // the final solve retains useful current without exceeding the limit.
+  for (let pass = 0; pass < 4; pass += 1) {
     let changed = false;
     for (const component of working.components) {
       if (component.type !== 'dc-source' || !booleanParam(component, 'enabled', true)) continue;
       const limit = numberParam(component, 'currentLimit', 0);
-      if (limit <= 0) continue;
-      const current = Math.abs(solved.point.branchCurrents[component.id] ?? 0);
-      if (current <= limit * 1.001) continue;
-      const oldVoltage = numberParam(component, 'voltage', 0);
-      const scale = Math.max(0, limit / Math.max(current, 1e-12));
-      component.params.voltage = oldVoltage * scale;
+      if (limit <= 0 || currentOf(component) <= limit * 1.001) continue;
+      const originalVoltage = numberParam(component, 'voltage', 0);
+      let safeVoltage = 0;
+      let excessiveVoltage = originalVoltage;
+      const currentAt = (voltage: number) => {
+        component.params.voltage = voltage;
+        solve();
+        return currentOf(component);
+      };
+      if (currentAt(0) > limit) {
+        component.params.voltage = 0;
+        solve();
+      } else {
+        for (let iteration = 0; iteration < 16; iteration += 1) {
+          const midpoint = (safeVoltage + excessiveVoltage) / 2;
+          if (currentAt(midpoint) > limit) excessiveVoltage = midpoint;
+          else safeVoltage = midpoint;
+        }
+        component.params.voltage = safeVoltage;
+        solve();
+      }
       engaged = true;
       changed = true;
-      diagnostics.push({ severity: 'warning', message: `${component.refdes} entered current-limit mode at ${limit.toPrecision(3)} A.` });
+      if (!warned.has(component.id)) {
+        warned.add(component.id);
+        diagnostics.push({ severity: 'warning', message: `${component.refdes} entered current-limit mode at ${limit.toPrecision(3)} A.` });
+      }
     }
     if (!changed) break;
-    const nextNetlist = buildNetlist(working);
-    solved = solveDC(working, nextNetlist);
   }
   return { circuit: working, solved, engaged, diagnostics };
 }
@@ -1189,10 +1213,11 @@ export function simulateCircuit(input: Circuit, options: SimulationOptions = {})
   const validationErrors = validation.filter((diagnostic) => diagnostic.severity === 'error');
   if (validationErrors.length) throw new CircuitSimulationError(validationErrors.map((diagnostic) => diagnostic.message).join(' ') || 'The circuit contains invalid connections or values.', validation);
   let circuit = cloneCircuit(input);
-  const netlist = buildNetlist(circuit);
+  let netlist = buildNetlist(circuit);
   let solved = solveDC(circuit, netlist);
-  const limited = applyCurrentLimits(circuit, netlist, solved);
+  const limited = applyCurrentLimits(circuit, solved);
   circuit = limited.circuit;
+  netlist = buildNetlist(circuit);
   solved = limited.solved;
   const diagnostics = [...validation, ...netlist.diagnostics, ...limited.diagnostics, ...solved.point.diagnostics];
   const analysis = options.analysis ?? 'tran';

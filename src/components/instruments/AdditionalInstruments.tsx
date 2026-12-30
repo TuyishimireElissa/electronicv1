@@ -20,10 +20,10 @@ export function LogicAnalyzer() {
   const [threshold, setThreshold] = useState(2.5);
   useEffect(() => {
     if (!options.length) return;
-    setChannels((current) => current.length ? current.map((channel, index) => ({ ...channel, key: options.includes(channel.key) ? channel.key : options[index % options.length] })) : options.slice(0, 4).map((key) => ({ enabled: true, key })));
+    setChannels((current) => current.length ? current.map((channel, index) => ({ ...channel, key: options.includes(channel.key) ? channel.key : options[index % options.length] })) : Array.from({ length: 8 }, (_, index) => ({ enabled: index < options.length, key: options[index % options.length] ?? '' })));
   }, [options]);
   const times = simulation?.transient?.times ?? [];
-  const width = 700, rowHeight = 48;
+  const width = 700, rowHeight = 36;
   const pathFor = (key: string, row: number) => {
     const values = simulation?.transient?.signals[key] ?? [];
     if (times.length < 2 || !values.length) return '';
@@ -32,7 +32,7 @@ export function LogicAnalyzer() {
       if (index % step !== 0 && index !== values.length - 1) return '';
       const x = (times[index] / (times.at(-1) || 1)) * width;
       const high = value >= threshold;
-      const y = row * rowHeight + (high ? 10 : 34);
+      const y = row * rowHeight + (high ? 8 : 28);
       return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y}`;
     }).filter(Boolean).join(' ');
   };
@@ -40,7 +40,7 @@ export function LogicAnalyzer() {
     const active = channels.filter((channel) => channel.enabled && channel.key);
     downloadText('logic-analyzer.csv', waveformCsv(times, active.map((channel) => ({ name: channel.key, values: (simulation?.transient?.signals[channel.key] ?? []).map((value) => value >= threshold ? 1 : 0) }))), 'text/csv');
   };
-  return <div className="instrument logic-analyzer"><div className="instrument-heading"><div><span className="eyebrow">VIRTUAL INSTRUMENT · 05</span><h2>Logic analyzer</h2></div><Badge tone="accent">4 CHANNELS</Badge></div><div className="logic-screen"><svg viewBox={`0 0 ${width} ${channels.length * rowHeight || rowHeight}`} role="img" aria-label="Logic analyzer waveforms"><rect width={width} height={channels.length * rowHeight || rowHeight} fill="var(--scope-bg)" />{Array.from({ length: 11 }, (_, index) => <line key={index} x1={index * width / 10} x2={index * width / 10} y1="0" y2={channels.length * rowHeight || rowHeight} className="scope-grid-line" />)}{channels.map((channel, index) => <g key={index}><text x="8" y={index * rowHeight + 27} className="scope-screen-label">{String.fromCharCode(65 + index)} · {channel.enabled ? signalLabel(channel.key) : 'OFF'}</text><path d={channel.enabled ? pathFor(channel.key, index) : ''} className="scope-trace scope-trace-a" /></g>)}</svg></div><div className="logic-controls">{channels.map((channel, index) => <div key={index}><label className="check-label"><input type="checkbox" checked={channel.enabled} onChange={(event) => setChannels((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, enabled: event.target.checked } : item))} />CH {String.fromCharCode(65 + index)}</label><select value={channel.key} onChange={(event) => setChannels((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, key: event.target.value } : item))} disabled={!channel.enabled}>{options.map((key) => <option key={key} value={key}>{signalLabel(key)}</option>)}</select></div>)}<Field label="Threshold (V)"><input type="number" step="0.1" value={threshold} onChange={(event) => setThreshold(Number(event.target.value))} /></Field></div><div className="instrument-button-row"><Button size="small" variant="ghost" icon="download" onClick={exportData} disabled={!times.length}>Export CSV</Button><span>Analog signals are thresholded at the selected logic level.</span></div></div>;
+  return <div className="instrument logic-analyzer" data-logic-channels="8"><div className="instrument-heading"><div><span className="eyebrow">VIRTUAL INSTRUMENT · 05</span><h2>Logic analyzer</h2></div><Badge tone="accent">8 CHANNELS</Badge></div><div className="logic-screen"><svg viewBox={`0 0 ${width} ${channels.length * rowHeight || rowHeight}`} role="img" aria-label="Eight-channel logic analyzer waveforms"><rect width={width} height={channels.length * rowHeight || rowHeight} fill="var(--scope-bg)" />{Array.from({ length: 11 }, (_, index) => <line key={index} x1={index * width / 10} x2={index * width / 10} y1="0" y2={channels.length * rowHeight || rowHeight} className="scope-grid-line" />)}{channels.map((channel, index) => <g key={index}><text x="8" y={index * rowHeight + 27} className="scope-screen-label">{String.fromCharCode(65 + index)} · {channel.enabled ? signalLabel(channel.key) : 'OFF'}</text><path d={channel.enabled ? pathFor(channel.key, index) : ''} className="scope-trace scope-trace-a" /></g>)}</svg></div><div className="logic-controls">{channels.map((channel, index) => <div key={index}><label className="check-label"><input type="checkbox" checked={channel.enabled} onChange={(event) => setChannels((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, enabled: event.target.checked } : item))} />CH {String.fromCharCode(65 + index)}</label><select value={channel.key} onChange={(event) => setChannels((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, key: event.target.value } : item))} disabled={!channel.enabled}>{options.map((key) => <option key={key} value={key}>{signalLabel(key)}</option>)}</select></div>)}<Field label="Threshold (V)"><input type="number" step="0.1" value={threshold} onChange={(event) => setThreshold(Number(event.target.value))} /></Field></div><div className="instrument-button-row"><Button size="small" variant="ghost" icon="download" onClick={exportData} disabled={!times.length}>Export CSV</Button><span>Eight educational channels are thresholded at the selected logic level. The 24 MHz hardware label is not a validated sample-rate simulation.</span></div></div>;
 }
 
 export function LcrMeter() {

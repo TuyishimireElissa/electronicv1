@@ -1,6 +1,6 @@
 # Electronics Master Lab
 
-A local-first electronics learning workbench and repair-career game built with React, TypeScript, and Vite. It combines a modified-nodal-analysis circuit solver with a schematic editor, virtual instruments, guided lessons, eight legacy learning pathways, a detailed 2.5D repair workshop, measurement-driven repair missions, and a professional Virtual lab with connected breadboards and behavioral firmware. No account, API key, microphone, camera, or network simulation service is required. See [the game controls and visual model](docs/GAME.md), [the professional laboratory guide](docs/PROFESSIONAL_LAB.md), and [its complete coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
+A local-first electronics learning workbench and repair-career game built with React, TypeScript, and Vite. It combines a modified-nodal-analysis circuit solver with a schematic editor, virtual instruments, guided lessons, eight legacy learning pathways, a detailed 2.5D repair workshop, measurement-driven repair missions, and a professional Virtual lab with connected breadboards, an Arduino rework mission, eight behavioral board profiles, component drills, and an audited catalogue. No account, API key, microphone, camera, or network simulation service is required. See [the game controls and visual model](docs/GAME.md), [the professional laboratory guide](docs/PROFESSIONAL_LAB.md), and [its complete coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. Vite binds to `0.0.0.0`, so the same development server also works in a forwarded-development environment. The original **Workshop** is the default; choose **Virtual lab** for the connected breadboard, behavioral firmware, and professional catalogue.
+Open **http://localhost:5173**. Vite binds to `0.0.0.0`, so the same development server also works in a forwarded-development environment. The original **Workshop** is the default; choose **Virtual lab** for connected breadboards, Arduino rework, behavioral firmware, component drills, and the audited professional catalogue.
 
 Other useful commands:
 
@@ -103,8 +103,11 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 
 - [x] Professional Virtual lab: exact 830/400-point hole models with internal nets, solver-backed measurements, parts placement/orientation, keyboard navigation, and separate versioned board persistence.
 - [x] Guided dark-LED repair with isolated forward-bias evidence, replacement, failed verification while the open fault remains, and fresh passing verification after repair.
-- [x] Behavioral Arduino Uno R3 firmware interpreter with code editor, serial monitor, GPIO/analog/PWM/timers/interrupts, environmental inputs, and clearly labelled Wire/SPI traces; no compiled AVR/ESP32 emulation is claimed.
-- [x] Searchable 109-entry professional catalogue, 12-pathway coverage map, repair-mission checklist, modeling boundaries, and development roadmap. Planned items remain explicitly incomplete. See [the coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
+- [x] Behavioral firmware interpreter with code editor, serial monitor, GPIO/analog/PWM/timers/interrupts, environmental inputs, eight declared board profiles, and clearly labelled Wire/SPI traces; no compiled AVR/ESP32 emulation is claimed.
+- [x] Arduino rework mission with PH1/115-in-1 enforcement, isolation and safety interlocks, microscope/meter evidence, desoldering, tweezers placement, solder feed/temperature checks, and fresh solver verification.
+- [x] Component drills for selected peripherals, solver-backed DC motor/driver behavior, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
+- [x] Eight educational logic-analyzer channels with thresholded CSV export and a bounded DC-source current-limiting regression; no validated 24 MHz hardware rate or physical isolation is claimed.
+- [x] Searchable **111-entry** professional catalogue (**8 functional / 42 behavioral / 61 planned**), verification metadata, 12-pathway coverage map, item-by-item checklist, modeling boundaries, and development roadmap. Planned items remain explicitly incomplete. See [the coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
 - [x] DC operating-point solving with MNA, diagnostics, component currents, and invalid-input rejection.
 - [x] Transient simulation with ground/node/source signal capture, digital edge history, consistent dynamic initial states, AC analysis, and AC-coupled measurements.
 - [x] Optional sampled logic propagation delay for combinational gates, with zero-delay DC/AC and default transient behavior preserved.
@@ -137,6 +140,7 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - Added versioned full-lab backup export/restore in Settings, including projects, current circuit, profile, settings, and progress. Schema 1 accepts older app-release backups and rejects newer/unsupported schemas before data is replaced.
 - Added practical simulation-backed final assessment, solver-derived timed-challenge grading, consistent editor snapping, selectable wires, multi-selection/multi-delete, reusable named subcircuits with unique expanded instances and focused hierarchical schematic views, and clearer duplication placement. Saved project and backup formats remain backward-compatible.
 - Added oscilloscope trigger status and an explicitly numerical sampling guide; added optional op-amp transient slew-rate limiting while preserving ideal defaults and AC behavior.
+- Added the Arduino rework workflow, eight board-profile maps with alias/ADC regressions, selected component drills, and an executable 111-entry catalogue audit. The bench supply now uses a bounded current-limiting solve and the limited netlist is reused for transient/AC analysis.
 
 ### Game visual and physical-model boundaries
 
@@ -156,6 +160,8 @@ The repair scene is an original 2.5D SVG/CSS illustration, not a 3D engine or a 
 - Physical thermal transient simulation; the thermal camera is explicitly an educational power-based estimate.
 - Remote AI tutoring; the tutor is local and rule-based.
 - A native Windows installer or a physical-hardware release.
+- Exact KADA 878D++/8586 hot-air workflows, a standalone microscope instrument, and a validated 24 MHz analyzer acquisition rate.
+- Exact manufacturer board/peripheral variants, physical isolation, compiled AVR/ESP32 emulation, and physical repair qualification.
 - Live-linked nested subcircuit hierarchy; focused schematic views edit expanded flat instances only.
 
 ## Using the workbench
@@ -164,7 +170,7 @@ The repair scene is an original 2.5D SVG/CSS illustration, not a 3D engine or a 
 - **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering with explicit no-crossing feedback, interpolated cursors, and an optional conservative sampling guide labeled as numerical interpolation guidance rather than calibrated uncertainty; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets. Readings come from the solver or from copied-circuit test measurements, not predefined display values.
 - **Repair career game:** the default Workshop opens a 2.5D order board with mouse, speaker, and low-voltage-board orders. Choose a device, use the inspection/enclosure/PCB stages, place A/B probes, and inspect the solver preview. The camera supports rotation, continuous zoom, reset, and work-light control; the storage drawer links to saved projects. **Accept order & start repair** enters career mode, while **Free practice** uses the same circuit without customer payment. The Multimeter preview supports DC voltage, resistance, and continuity using the existing measurement functions. Optional sound is synthesized locally and off by default.
 - **Repair missions:** start with A/B measurements, compare them with fresh known-good reference readings, optionally open the non-revealing diagnostic hint, score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles. Career orders pay fictional credits once after a fresh passing verification; practice and repeated verification do not duplicate customer payments. The accessible **Schematic view** remains available alongside the immersive scene.
-- **Free bench and Virtual lab:** switch from **Repair game** to **Free bench** on the Workshop page to use the original compact circuit editor and instrument dock. The separate **Virtual lab** route provides the connected breadboard, behavioral firmware, and honest professional coverage map. Circuit Studio, Instruments, Library, Academy, Progress, Settings, project import/export, and full-lab backup remain available through the existing navigation.
+- **Free bench and Virtual lab:** switch from **Repair game** to **Free bench** on the Workshop page to use the original compact circuit editor and instrument dock. The separate **Virtual lab** route provides five tabs: connected breadboards, Arduino rework, firmware/sensors with eight board profiles, component drills, and the audited catalogue/academy map. Circuit Studio, Instruments, Library, Academy, Progress, Settings, project import/export, and full-lab backup remain available through the existing navigation. See [the professional lab guide](docs/PROFESSIONAL_LAB.md) for the exact workflows and storage keys.
 - **Academy and pathways:** choose one of eight pathway cards to open its next incomplete lesson. Load a demonstration, choose **Run experiment**, and inspect the solver-backed value, numerical error report, analysis details, and model note. Enter a reading to check it against that fresh simulation; the documented calculation target is shown separately and is never presented as a simulated measurement. **Practical assessment** runs five fresh experiments and grades numerical answers with per-task error/model feedback; the original quiz **Skill check** remains available. Completion, assessment scores, and pathway progress are saved locally. Free laboratory mode remains available from the main navigation.
 - **Settings:** preferences and learner data remain in this browser. **Show welcome guide** replays onboarding. **Full-lab backup** exports/restores the complete local workbench after validation and confirmation. **Reset local data** permanently removes saved local projects and progress; export a backup first.
 
@@ -203,21 +209,15 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
 
-- `npm test -- --reporter=dot`: **30 test files, 243 tests passed**.
+- `npm test -- --reporter=dot`: **33 test files, 291 tests passed**.
 - `npm run typecheck`: **passed**.
-- `npm run build`: **passed** (Vite production bundle).
-- `npm run release:windows`: **passed**; the five-file ZIP passed `unzip -t`, and the packaged HTML is self-contained at **809,486 bytes**. ZIP SHA-256: `8c10232b0685bd920d4927be4fde32cf53816e956b224a9fae5c29ec96b85c2b`.
-- `npm run test:browser`: **31 serial Playwright tests passed**. Coverage includes the original default workbench, solver preview, schematic dialog, complete mouse career repair using pointer and keyboard activation, one-time payment and reload persistence, practice without payment, editor/instruments, reusable subcircuits and focused hierarchy views, Academy/pathways and practical assessment, onboarding, persistence and full-lab backup/restore, repair, responsive navigation, and offline `file://` startup/save/restore with networking disabled. The new professional specs cover connected breadboard holes, solver measurements, failed-then-passed LED repair, non-destructive schematic handoff, board/firmware restore, environmental and distance inputs, interrupts, catalogue status, and mobile layout; the offline spec also opens Virtual lab and its firmware editor while offline. No browser console errors or uncaught exceptions were reported by the final specs.
-- Desktop and 390px workshop and professional-lab screenshots were inspected locally, including `.arena/final-professional-desktop.png`, `.arena/final-professional-repair.png`, `.arena/final-professional-firmware.png`, `.arena/final-professional-catalogue.png`, and `.arena/final-professional-mobile.png`. The mobile professional layout reported zero horizontal document overflow. The scene is a simplified illustration; no physical Windows desktop execution or hardware validation is claimed.
-- The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact. **These changes have not been pushed or run in remote CI in this session.** The Windows launcher probe was not executed locally.
+- `npm run build`: **passed** (102 modules transformed; Vite production bundle).
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1 --reporter=line`: **38 serial Playwright tests passed**, including the offline `file://` startup/save/restore spec. No browser console errors or uncaught exceptions were reported by the final specs.
+- `npm run release:windows`: **passed** as part of the browser pretest. The five-file ZIP passed `unzip -t`; the self-contained offline HTML is **916,876 bytes**, and the ZIP is **258,106 bytes**. ZIP SHA-256: `8151e515fc885f463921617ba48a4bdb4416fbd32f4b8598aecaf2db7f884e4c`.
+- Fresh desktop and 390 px screenshots were inspected: `.arena/final-professional-desktop.png`, `.arena/final-rework-desktop.png`, `.arena/final-professional-firmware.png`, `.arena/final-professional-catalogue.png`, `.arena/final-catalogue-entry.png`, `.arena/final-professional-mobile.png`, and `.arena/final-rework-mobile.png`. Both mobile captures reported **0 px horizontal document overflow**. The scene remains a simplified illustration; no physical Windows desktop execution or hardware validation is claimed.
+- The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact. **No remote CI was run in this session, and the Windows launcher probe was not executed locally.**
 
-For the sandbox-only local Chromium binary used during development, the command was:
-
-```bash
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser
-```
-
-That override is not part of the tracked test dependency or CI setup. Standard local and CI runs use Playwright’s own browser installation.
+The Chromium override is sandbox-specific and is not part of the tracked test dependency or CI setup. Standard local and CI runs use Playwright’s own browser installation. No result in this section is a claim of physical Windows execution, remote CI success, calibrated hardware validation, or physical repair qualification.
 
 ### Numerical experiment references
 

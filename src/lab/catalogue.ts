@@ -1,3 +1,5 @@
+import { BOARD_PROFILES, type BoardId } from './boards';
+
 export type CatalogueCategory = 'tools' | 'breadboards' | 'components' | 'embedded' | 'sensors' | 'power' | 'computer' | 'network' | 'instruments';
 export type CatalogueStatus = 'functional' | 'behavioral' | 'planned';
 
@@ -13,12 +15,39 @@ export interface CatalogueEntry {
   exampleExercises: string[];
   simulationLimitations: string;
   modelReference: string;
+  /** Concrete unit/browser evidence for non-planned entries; planned entries are audit-only. */
+  verification: string;
   /** Generic model/image description; no manufacturer image or exact variant is implied. */
   model: string;
 }
 
 const existingReference = 'Existing Electronics Master Lab solver/instrument implementation; idealized educational model.';
 const plannedReference = 'Learner specification; exact variant and manufacturer datasheet must be confirmed before assigning physical limits.';
+
+const verificationByCategory: Partial<Record<CatalogueCategory, string>> = {
+  tools: 'src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow)',
+  breadboards: 'src/lab/breadboard.test.ts and tests/browser/professional-lab.spec.ts (hole nets, placement, and measurements)',
+  embedded: 'src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins)',
+  sensors: 'src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts)',
+  power: 'src/lab/models.test.ts (headroom, load, duty, efficiency, and power-balance equations)',
+  computer: 'src/lab/models.test.ts and tests/browser/component-drills.spec.ts (compatibility and simulated POST gate)',
+  network: 'src/lab/models.test.ts and tests/browser/component-drills.spec.ts (solver continuity and wire-state repair)',
+  instruments: 'src/sim/*.test.ts and tests/browser/instruments.spec.ts (existing instrument workflows)',
+};
+const verificationById: Record<string, string> = {
+  'logic-24mhz-8ch': 'tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV contents)',
+  'mb102-power-module': 'src/lab/models.test.ts and tests/browser/component-drills.spec.ts (MB102 headroom and load-current equation)',
+  'dt830b-meter': 'src/lab/rework.test.ts and tests/browser/rework.spec.ts (solver readings and OL evidence)',
+  'hc-sr04': 'src/lab/firmware.test.ts (environmental distance input and serial readout)',
+  dht11: 'src/lab/firmware.test.ts (temperature/humidity input and serial readout)',
+  'isolated-bench-supply': 'src/sim/solver.test.ts, src/components/instruments/Sources.tsx, and tests/browser/instruments.spec.ts (real source/current-limit state; no isolation claim)',
+  'instrument-dmm': 'src/sim/measurements.test.ts and tests/browser/instruments.spec.ts',
+  'instrument-scope': 'src/sim/scope.test.ts and tests/browser/instruments.spec.ts',
+  'instrument-generator': 'src/sim/frequency.test.ts and tests/browser/instruments.spec.ts',
+  'instrument-logic': 'tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV)',
+  'instrument-power': 'tests/browser/instruments.spec.ts (bench supply controls and solver state)',
+  'instrument-tester': 'src/sim/measurements.test.ts and tests/browser/instruments.spec.ts',
+};
 
 function item(
   id: string,
@@ -33,7 +62,8 @@ function item(
   simulationLimitations: string,
   modelReference = plannedReference,
 ): CatalogueEntry {
-  return { id, name, category, status, purpose, supportedFunctions, parameters, compatibleComponents, exampleExercises, simulationLimitations, modelReference, model: status === 'planned' ? `Generic ${category} catalogue model; exact variant unconfirmed` : `Interactive ${category} educational model` };
+  const verification = status === 'planned' ? 'Catalogue-only audit: status and limitations are tested; no interactive completion is claimed.' : verificationById[id] ?? verificationByCategory[category] ?? 'Verification reference required before release.';
+  return { id, name, category, status, purpose, supportedFunctions, parameters, compatibleComponents, exampleExercises, simulationLimitations, modelReference, verification, model: status === 'planned' ? `Generic ${category} catalogue model; exact variant unconfirmed` : `Interactive ${category} educational model` };
 }
 
 const planned = (id: string, name: string, category: CatalogueCategory, purposeOrComponents: string | string[] = 'Virtual catalogue module', compatibleComponents: string[] = []): CatalogueEntry => {
@@ -46,29 +76,32 @@ const planned = (id: string, name: string, category: CatalogueCategory, purposeO
 };
 
 const tools: CatalogueEntry[] = [
-  item('screwdriver-31', '31-in-1 screwdriver set', 'tools', 'behavioral', 'Remove and refit matching virtual enclosure screws.', ['Bit selection', 'Screw removal and refitting'], ['Virtual bit sizes; no physical torque claim'], ['Computer cases', 'Mouse enclosures', 'Small device enclosures'], ['Match a bit and remove a screw'], 'Simplified screw geometry and bit matching; does not model torque, stripping, or real fasteners.'),
+  item('screwdriver-31', '31-in-1 screwdriver set', 'tools', 'behavioral', 'Select the 31-in-1 set and exercise bit matching; the mission rejects it for the PH1 enclosure screw.', ['Set and bit selection', 'Wrong-tool rejection'], ['Virtual bit sizes; no physical torque claim'], ['Computer cases', 'Mouse enclosures', 'Small device enclosures'], ['Select a set/bit and observe why the mission requires the 115-in-1 PH1 combination'], 'Simplified selection and mission rejection only; screw removal/refitting is not a complete 31-in-1 workflow and no torque, stripping, or real-fastener model is claimed.'),
   item('screwdriver-115', '115-in-1 precision screwdriver set', 'tools', 'behavioral', 'Handle small precision fasteners in device repair training.', ['Precision bit selection', 'Small screw removal'], ['Virtual bit sizes'], ['Computer mouse', 'Small electronics enclosures'], ['Inspect and open a precision enclosure'], 'No physical torque, wear, or fastener manufacturing model.'),
-  item('helping-hands', 'Electronics clamp and helping hands', 'tools', 'behavioral', 'Hold a virtual circuit board steady during inspection.', ['Clamp toggle', 'Board stability state'], ['Virtual clamping state'], ['Breadboards', 'PCBs', 'Small repair boards'], ['Clamp a board before probing'], 'Mechanical stability is a UI state, not a physics simulation.'),
-  item('dt830b-meter', 'DT-830B-style digital multimeter', 'tools', 'functional', 'Measure solver-backed voltage, resistance, continuity, and diode behavior.', ['A/B probes', 'DC/AC voltage', 'Resistance', 'Continuity', 'Diode test'], ['Educational ranges and warnings; not a calibrated DT-830B'], ['Existing circuit projects', 'Breadboard circuits'], ['Measure a loaded divider', 'Check continuity'], 'Ideal probes and educational uncertainty; not a manufacturer-specific meter model.', existingReference),
-  item('logic-24mhz-8ch', '24 MHz 8-channel USB logic analyzer', 'tools', 'behavioral', 'Capture simulated digital transitions from a circuit or controller.', ['Channel selection', 'Thresholding', 'CSV export'], ['Existing analyzer supports four displayed channels; 24 MHz/8-channel variant is not claimed'], ['Simulated digital signals'], ['Capture a PWM or logic signal'], 'Current analyzer is a four-channel educational display, not a validated 24 MHz eight-channel instrument.', existingReference),
-  item('esd15-tweezers', 'ESD-15 precision tweezers', 'tools', 'behavioral', 'Pick up and reposition small virtual components.', ['Pick up part', 'Place part', 'Connection preservation'], ['Virtual ESD handling state'], ['Small circuit components'], ['Move a resistor without changing its value'], 'Simplified pick/place state; no physical grip force or component damage model.'),
-  item('soldering-iron', 'Electric soldering iron', 'tools', 'behavioral', 'Reflow virtual joints and install replacement parts.', ['Joint reflow', 'Component replacement', 'Power-isolated workflow'], ['Educational temperature range'], ['Repair mission PCBs'], ['Reflow a broken joint', 'Replace a resistor'], 'Does not simulate heat transfer, solder alloy physics, or fumes.', existingReference),
-  item('solder-wire-08', '0.8 mm solder wire', 'tools', 'behavioral', 'Provide solder feed for the virtual joint-reflow workflow.', ['Solder feed selection', 'Joint reflow input'], ['0.8 mm is a catalogue label, not a measured feed rate'], ['Soldering iron', 'Rework station'], ['Feed solder and reflow a joint'], 'No solder mass, alloy, or wetting physics.'),
-  item('desoldering-pump', 'Desoldering pump', 'tools', 'behavioral', 'Remove a virtual solder connection while preserving it for reflow.', ['Desolder joint', 'Restore joint'], ['Virtual suction state'], ['Repair mission PCBs'], ['Open a joint and verify the changed circuit'], 'Connection removal is discrete; no molten-solder fluid dynamics.'),
-  item('kada-878d', 'KADA 878D++ rework station', 'tools', 'behavioral', 'Provide a temperature-controlled virtual rework workflow.', ['Temperature control', 'Joint reflow/removal'], ['Educational temperature range; confirm actual station variant'], ['Through-hole repair boards'], ['Reflow at a safe simulated temperature'], 'Generic behavioral controls; not a validated KADA 878D++ thermal model.'),
-  item('station-8586', '8586 hot-air and soldering station', 'tools', 'behavioral', 'Practice hot-air and soldering tool selection on virtual joints.', ['Hot-air mode', 'Temperature control', 'Joint inspection'], ['Educational temperature range; confirm actual station variant'], ['Small virtual components and joints'], ['Inspect a joint before rework'], 'No airflow, convective heat transfer, or component thermal damage model.'),
+  item('helping-hands', 'Electronics clamp and helping hands', 'tools', 'behavioral', 'Toggle a virtual helping-hands clamp required by the rework safety interlock.', ['Clamp toggle', 'Rework safety interlock'], ['Virtual clamping state only'], ['Arduino rework mission'], ['Enable helping hands before desoldering or soldering'], 'No mechanical stability, grip, or physics simulation.'),
+  item('dt830b-meter', 'DT-830B-style digital multimeter', 'tools', 'functional', 'Measure solver-backed DC voltage/current, resistance, continuity, and diode behavior in the rework mission and existing instrument bench.', ['A/B probes', 'DC voltage', 'DC current', 'Resistance', 'Continuity', 'Diode test'], ['Educational ranges and warnings; not a calibrated DT-830B'], ['Existing circuit projects', 'Breadboard circuits'], ['Measure a loaded divider', 'Check continuity'], 'Ideal probes and educational uncertainty; not a manufacturer-specific meter model or calibrated AC meter.', existingReference),
+  item('logic-24mhz-8ch', '8-channel logic analyzer (24 MHz hardware label unvalidated)', 'tools', 'behavioral', 'Capture thresholded digital transitions from available transient-circuit signals and export them as CSV.', ['Eight selectable educational channels', 'Thresholding', 'CSV export'], ['Up to eight channels from the available transient signals; no validated 24 MHz sample rate'], ['Simulated digital signals'], ['Capture a PWM or logic signal', 'Export thresholded channel data'], 'Educational display and CSV only. The original 24 MHz hardware label is not a validated sample-rate, bandwidth, or manufacturer claim; no controller-specific capture is claimed.', 'Existing transient-signal analyzer in src/components/instruments/AdditionalInstruments.tsx; idealized educational sampling.'),
+  item('esd15-tweezers', 'ESD-15 precision tweezers', 'tools', 'behavioral', 'Select tweezers and place a known-good replacement J2 link after the mission joint is desoldered.', ['Tool selection', 'Two-pad replacement placement'], ['Virtual mission placement only'], ['Arduino rework mission'], ['Place the replacement across the two J2 pads'], 'No general component picker, grip force, or component-damage model.'),
+  item('soldering-iron', 'Electric soldering iron', 'tools', 'behavioral', 'Reflow the replacement J2 joint after placement and the mission safety checks; existing repair missions also support joint reflow.', ['Joint reflow', 'Power-isolated workflow'], ['Educational 300–360 °C mission setting'], ['Arduino rework mission', 'Existing repair missions'], ['Reflow the replacement J2 joint'], 'No heat transfer, solder alloy, or general component-installation physics.', existingReference),
+  item('solder-wire-08', '0.8 mm solder wire', 'tools', 'behavioral', 'Provide the required solder-feed selection for the virtual J2 joint-reflow workflow.', ['Solder feed selection', 'Joint reflow input'], ['0.8 mm is a catalogue label, not a measured feed rate'], ['Soldering iron', 'Rework station'], ['Feed solder and reflow the J2 joint'], 'No solder mass, alloy, or wetting physics.'),
+  item('desoldering-pump', 'Desoldering pump', 'tools', 'behavioral', 'Remove the mission J2 link after diagnosis and the safety interlocks; place a separate replacement with tweezers.', ['Desolder J2', 'Replacement placement'], ['Virtual discrete connection state'], ['Arduino rework mission', 'Existing repair missions'], ['Open J2 and place a replacement'], 'Connection removal is discrete; no molten-solder fluid dynamics or general joint restoration.'),
+  planned('kada-878d', 'KADA 878D++ rework station', 'tools', 'Exact station variant and hot-air/temperature workflow are not implemented; the generic soldering-iron mission is tracked separately.'),
+  planned('station-8586', '8586 hot-air and soldering station', 'tools', 'Exact hot-air station variant and airflow/temperature workflow are not implemented; no station-specific behavior is claimed.'),
   item('esd-mat-strap', 'ESD mat and wrist strap', 'tools', 'behavioral', 'Enable a visible ESD-safe workstate and soldering interlock.', ['Mat toggle', 'Wrist-strap toggle', 'Safety interlock'], ['Virtual safety state'], ['All bench tools'], ['Enable ESD protection before soldering'], 'A training interlock only; it does not certify physical ESD protection.'),
-  item('heat-resistant-mat', 'Heat-resistant work mat', 'tools', 'behavioral', 'Define a protected virtual work surface for hot tools.', ['Work-surface toggle', 'Tool placement state'], ['Virtual surface state'], ['Soldering iron', 'Hot-air station'], ['Place a hot tool on the mat'], 'Surface appearance and interlock only; no heat resistance certification.'),
-  item('fume-extractor', 'Fume extractor', 'tools', 'behavioral', 'Control a simulated extraction fan and fume warning during soldering.', ['Fan toggle', 'Simulated fume level'], ['Virtual airflow state'], ['Soldering tools'], ['Enable extraction before soldering'], 'Fume level is an educational indicator, not a measured air-quality model.'),
-  item('inspection-microscope', 'Inspection microscope', 'tools', 'behavioral', 'Magnify the actual component and joint representation for inspection.', ['Zoom control', 'Component/joint selection'], ['Virtual magnification'], ['Circuit boards and repair PCBs'], ['Inspect pads and identify a missing joint'], 'Magnifies the same simplified vector representation; not an optical or manufacturer inspection model.'),
+  item('heat-resistant-mat', 'Heat-resistant work mat', 'tools', 'behavioral', 'Toggle the virtual heat-mat checklist item required before mission desoldering and soldering.', ['Heat-mat toggle', 'Rework safety interlock'], ['Virtual safety state only'], ['Arduino rework mission'], ['Enable the heat mat before rework'], 'No tool-placement, heat-transfer, or heat-resistance certification model.'),
+  item('fume-extractor', 'Fume extractor', 'tools', 'behavioral', 'Toggle the virtual extraction checklist item required before mission desoldering and soldering.', ['Extraction toggle', 'Rework safety interlock'], ['Virtual safety state only'], ['Arduino rework mission'], ['Enable extraction before rework'], 'No fan, airflow, fume, or air-quality measurement model.'),
+  item('inspection-microscope', 'Inspection microscope', 'tools', 'behavioral', 'Select the microscope tool and inspect the mission J2 joint and LED orientation.', ['Tool selection', 'J2 inspection evidence'], ['Virtual inspection state only'], ['Arduino rework mission'], ['Inspect J2 after opening the enclosure'], 'No zoom control, optical magnification, or manufacturer inspection model.'),
 ];
 
 const breadboards: CatalogueEntry[] = [
   item('breadboard-830', '830-point breadboard', 'breadboards', 'behavioral', 'Build circuits with real internal row and rail connections.', ['830-point model', 'Row/rail nets', 'Jumper wires', 'Solver conversion'], ['63 terminal rows and four simplified continuous rails'], ['Resistors', 'LEDs', 'ICs', 'Jumpers', 'Power sources'], ['Build and measure an LED circuit'], 'Simplified continuous rails and terminal geometry; not a manufacturing drawing.', existingReference),
   item('breadboard-400', '400-point breadboard', 'breadboards', 'behavioral', 'Build smaller circuits with actual internal connections.', ['400-point model', 'Row/rail nets', 'Jumper wires'], ['30 terminal rows and four simplified continuous rails'], ['Small circuits', 'Jumpers', 'LEDs'], ['Build a compact divider'], 'Simplified continuous rails and terminal geometry.', existingReference),
-  planned('mb102-power-module', 'MB102 3.3 V / 5 V breadboard power module', 'breadboards', ['Breadboards', 'Power sources']),
+  item('mb102-power-module', 'MB102-style 3.3 V / 5 V breadboard power module', 'breadboards', 'behavioral', 'Explore input headroom and a simplified regulated-output exercise.', ['3.3 V or 5 V selection', 'Input-headroom check', 'Load-current calculation'], ['Educational 0.7 V dropout; no vendor regulation curve'], ['Breadboards', 'Low-voltage power sources'], ['Select 5 V output and inspect insufficient-headroom behavior'], 'Generic MB102-style behavioral transfer only; not a validated MB102, regulator IC, thermal, or physical breadboard-power model.', 'Educational equation in src/lab/models.ts; confirm the exact module and regulator datasheet for hardware.'),
   planned('jumper-mm', 'Male-to-male jumper wires', 'breadboards', ['Breadboards', 'Components']),
   planned('jumper-mf', 'Male-to-female jumper wires', 'breadboards', ['Breadboards', 'Development boards']),
+];
+
+const components: CatalogueEntry[] = [
   planned('dc-connectors', 'DC connectors and sockets', 'components', 'Jumper and DC power connectors for breadboard and development-board circuits.', ['Power modules', 'Development boards']),
   planned('arduino-component-kit', 'General Arduino component kit', 'components', 'Starter components for Arduino learning projects.', ['Arduino boards', 'Sensors', 'Displays']),
   planned('sn74ls00n', 'SN74LS00N NAND IC', 'components', 'Quad two-input NAND logic for digital circuit experiments.', ['Logic circuits', 'Arduino projects']),
@@ -106,21 +139,29 @@ const embeddedNames: [string, string, string][] = [
   ['arduino-usb-host-shield', 'Arduino USB host shield', 'USB peripheral catalogue model'],
   ['mcp2515-can', 'MCP2515 CAN module', 'CAN peripheral catalogue model'],
 ];
-const embedded: CatalogueEntry[] = embeddedNames.map(([id, name, note]) => item(
-  id, name, 'embedded', id === 'arduino-uno-r3' ? 'behavioral' : 'planned',
-  `${name} virtual development-board training. ${note}.`,
-  id === 'arduino-uno-r3' ? ['Behavioral Arduino-like firmware', 'GPIO', 'Analog input', 'PWM', 'Serial monitor', 'Timers and transitions'] : ['Catalogue reference and board-identification guidance'],
-  id === 'arduino-uno-r3' ? ['5 V logic behavioral supply', 'D0–D13', 'A0–A5', 'PWM pins 3, 5, 6, 9, 10, 11'] : ['Confirm exact board variant, voltage, pinout, and peripheral support'],
-  ['LEDs', 'Buttons', 'Sensors', 'Displays', 'Motors'],
-  id === 'arduino-uno-r3' ? ['Blink an LED', 'Read a button', 'Read a sensor', 'Generate PWM'] : ['Identify board pins and plan an exercise'],
-  id === 'arduino-uno-r3' ? 'Behavioral Arduino-like interpreter, not AVR binary emulation. Supported functions are listed in the embedded lab.' : 'Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed.',
-  id === 'arduino-uno-r3' ? 'Generic Arduino Uno R3 educational pin map; verify the exact board revision and vendor documentation.' : plannedReference,
-));
+const embeddedBoardIds: Record<string, BoardId> = {
+  'arduino-uno-r3': 'uno', 'arduino-nano': 'nano', 'arduino-mega-2560': 'mega',
+  'arduino-leonardo': 'leonardo', 'arduino-micro': 'micro', 'esp32-devkit': 'esp32',
+  'wemos-d1-esp8266': 'wemos', 'nodemcu-v3': 'nodemcu',
+};
+const embedded: CatalogueEntry[] = embeddedNames.map(([id, name, note]) => {
+  const profile = embeddedBoardIds[id] ? BOARD_PROFILES[embeddedBoardIds[id]] : null;
+  return item(
+    id, name, 'embedded', profile ? 'behavioral' : 'planned',
+    `${name} virtual development-board training. ${note}.`,
+    profile ? ['Behavioral Arduino-like firmware', `${profile.digitalPins.length} declared digital pins`, `${profile.analogPins.length} declared analog aliases`, 'PWM and serial output', 'Unsupported-pin rejection'] : ['Catalogue reference and board-identification guidance'],
+    profile ? [`${profile.logicVoltage}`, `${profile.adcBits}-bit educational ADC`, `PWM: ${profile.pwmPins.join(', ')}`] : ['Confirm exact board variant, voltage, pinout, and peripheral support'],
+    ['LEDs', 'Buttons', 'Sensors', 'Displays', 'Motors'],
+    profile ? ['Select this board profile in the firmware workbench', 'Run a supported GPIO/PWM example', 'Check an unsupported pin error'] : ['Identify board pins and plan an exercise'],
+    profile ? `${profile.limitations} ${profile.reference}` : 'Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed.',
+    profile ? profile.reference : plannedReference,
+  );
+});
 
 const sensorNames: [string, string, string][] = [
   ['hc-sr04', 'HC-SR04 ultrasonic sensor', 'Distance based on a virtual environmental distance control'],
   ['hc-sr501', 'HC-SR501 PIR motion sensor', 'Motion state based on a virtual occupancy control'],
-  ['barometric-pressure', 'Digital barometric pressure sensor', 'Pressure based on a virtual environmental control'],
+  ['barometric-pressure', 'Digital barometric pressure sensor', 'Catalogue reference only; no interactive pressure input or sensor transfer function'],
   ['dht11', 'DHT11 temperature and humidity sensor', 'Temperature and humidity based on environmental controls'],
   ['ds3231-rtc', 'DS3231 RTC', 'Virtual real-time clock peripheral'],
   ['i2c-lcd-16x2', '16×2 I2C LCD', 'Controller-generated text display'],
@@ -131,7 +172,7 @@ const sensorNames: [string, string, string][] = [
   ['sim800l-gsm', 'SIM800L GSM module', 'Simulated cellular data; no external service'],
   ['micro-sd-module', 'Micro SD module', 'Simulated file storage'],
   ['load-cell-hx711', '1 kg load cell with HX711', 'Weight based on a virtual load control'],
-  ['l298n-driver', 'L298N motor driver', 'Virtual motor-driver control'],
+  ['l298n-driver', 'Generic motor driver (L298N variant unvalidated)', 'Generic enable/PWM control for a solver-backed DC motor; exact L298N behavior is planned'],
   ['dc-motor-3v', '3 V DC motor', 'Virtual motor speed/load response'],
   ['mg995-servo', 'MG995 servo', 'Virtual servo angle control'],
   ['dc-motor-24v', '24 V DC motor', 'Virtual high-voltage motor exercise; simulation only'],
@@ -139,23 +180,29 @@ const sensorNames: [string, string, string][] = [
   ['robot-chassis-2wd', '2WD robot chassis', 'Virtual two-wheel robot model'],
   ['sensor-kit-37', '37-in-1 sensor kit', 'Catalogue grouping; individual models remain separately tracked'],
 ];
-const sensors: CatalogueEntry[] = sensorNames.map(([id, name, note]) => item(
-  id, name, 'sensors', id === 'dht11' || id === 'hc-sr04' ? 'behavioral' : 'planned', `${name}: ${note}.`,
-  id === 'dht11' ? ['Environmental temperature/humidity input', 'Firmware sensor functions', 'Serial output'] : id === 'hc-sr04' ? ['Environmental distance input', 'Virtual distance function'] : ['Catalogue reference and module-identification guidance'],
-  ['Confirm exact module variant and electrical limits'], ['Arduino Uno', 'ESP32', 'Breadboard circuits'],
-  id === 'dht11' ? ['Read temperature and humidity from firmware'] : id === 'hc-sr04' ? ['Change distance and read the simulated result'] : ['Identify module pins and plan an exercise'],
-  id === 'dht11' || id === 'hc-sr04' ? 'Behavioral environmental model, not a calibrated sensor or RF/ultrasonic physics model.' : 'Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed.',
-  id === 'dht11' || id === 'hc-sr04' ? 'Generic educational module model; confirm manufacturer datasheet and wiring.' : plannedReference,
-));
+const behavioralSensors = new Set(['hc-sr04', 'hc-sr501', 'dht11', 'ds3231-rtc', 'i2c-lcd-16x2', 'oled-1-3', 'tm1637-display', 'keypad-4x5', 'rfid-1356', 'sim800l-gsm', 'micro-sd-module', 'load-cell-hx711', 'l298n-driver', 'dc-motor-3v', 'dc-motor-24v']);
+const sensors: CatalogueEntry[] = sensorNames.map(([id, name, note]) => {
+  const behavioral = behavioralSensors.has(id);
+  const functions = id === 'dht11' ? ['Environmental temperature/humidity input', 'Firmware sensor functions', 'Serial output']
+    : id === 'hc-sr04' ? ['Environmental distance input', 'Virtual distance function']
+      : behavioral ? ['Selectable peripheral state', 'Educational readout or solver-backed motor behavior', 'Offline limitation notice'] : ['Catalogue reference and module-identification guidance'];
+  return item(
+    id, name, 'sensors', behavioral ? 'behavioral' : 'planned', `${name}: ${note}.`, functions,
+    behavioral ? ['Educational input ranges; confirm exact module variant and electrical limits'] : ['Confirm exact module variant and electrical limits'], ['Arduino Uno', 'ESP32', 'Breadboard circuits'],
+    behavioral ? ['Open Component drills → Sensor & display peripherals', 'Change the input and inspect the behavioral output'] : ['Identify module pins and plan an exercise'],
+    behavioral ? (id === 'dht11' || id === 'hc-sr04' ? 'Behavioral environmental model, not a calibrated sensor or RF/ultrasonic physics model. No vendor protocol or external service is claimed.' : 'Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed.') : 'Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed.',
+    behavioral ? 'Generic educational module model in src/lab/models.ts and ComponentDrills.tsx; confirm manufacturer datasheet and wiring.' : plannedReference,
+  );
+});
 
 const power: CatalogueEntry[] = [
   planned('dc-adapter-12v2a', '12 V 2 A DC adapter', 'power', ['Low-voltage loads', 'Power experiments']),
-  planned('buck-converter', 'Buck converter', 'power', ['Voltage reduction exercises']),
-  planned('xl6009-boost', 'XL6009 boost converter', 'power', ['Voltage increase exercises']),
+  item('buck-converter', 'Generic buck converter', 'power', 'behavioral', 'Explore an open-loop educational voltage-reduction transfer.', ['Input voltage', 'Duty cycle', 'Load resistance', 'Efficiency estimate', 'Input/output current'], ['Idealized duty × input; user-selected efficiency; no ripple or regulation loop'], ['Low-voltage loads', 'Breadboard power exercises'], ['Set 12 V input and 0.5 duty; inspect 6 V output'], 'Generic equation only; not an XL6009, manufacturer converter, thermal model, or regulated power design.', 'Educational equation in src/lab/models.ts; confirm the exact converter datasheet for hardware.'),
+  item('xl6009-boost', 'XL6009-style boost converter', 'power', 'behavioral', 'Explore an explicitly simplified educational voltage-increase transfer.', ['Input voltage', 'Duty cycle', 'Load resistance', 'Efficiency estimate', '24 V display cap'], ['Idealized boost transfer with efficiency and output cap; no switching dynamics'], ['Low-voltage loads', 'Breadboard power exercises'], ['Set 5 V input and inspect the calculated output'], 'Generic XL6009-style label only; no validated XL6009 regulation, inductor, ripple, thermal, or manufacturer model.', 'Educational equation in src/lab/models.ts; confirm the exact converter datasheet for hardware.'),
   planned('battery-holder-8aa', 'Eight-AA battery holder', 'power', ['Battery-powered circuits']),
   planned('tp4056-charger', 'TP4056 charging module', 'power', ['Educational battery charging exercises']),
   planned('battery-holder-18650', 'Three-slot 18650 battery holder', 'power', ['Battery-powered circuits']),
-  item('isolated-bench-supply', 'Isolated current-limited DC bench supply', 'power', 'functional', 'Provide an isolated, current-limited educational DC source.', ['Voltage control', 'Current limit', 'Isolated output warning'], ['Existing bench-supply model; not a safety certification'], ['Breadboards', 'Circuit projects'], ['Set a safe low-voltage supply and measure a load'], 'Idealized source and current limit; not a certified isolated physical supply or mains-training qualification.', existingReference),
+  item('isolated-bench-supply', 'Educational current-limited DC bench supply', 'power', 'functional', 'Provide a current-limited educational DC source with an output-enable control.', ['Voltage control', 'Current limit', 'Output enable'], ['Existing low-voltage bench-supply model; no physical isolation claim'], ['Breadboards', 'Circuit projects'], ['Set a safe low-voltage supply and measure a load'], 'Idealized source and current limit; not a certified isolated physical supply or mains-training qualification.', existingReference),
 ];
 
 const computer: CatalogueEntry[] = [
@@ -166,6 +213,7 @@ const computer: CatalogueEntry[] = [
   planned('ssd', 'SSD', 'computer', ['Storage installation exercises']),
   planned('psu-training-model', 'Power supply training model', 'computer', ['Low-voltage PC assembly training only']),
   planned('pc-case', 'PC case', 'computer', ['PC assembly and disassembly']),
+  item('pc-assembly-compatibility', 'PC assembly compatibility bench', 'computer', 'behavioral', 'Select generic motherboard, CPU, memory, cooler, case, PSU, graphics, and storage options and receive compatibility feedback.', ['Socket and memory checks', 'Form-factor and cooler-clearance checks', 'Educational power budget', 'Simulated POST gate'], ['Generic AM4/ATX/ITX exercise options; no physical assembly or BIOS execution'], ['Generic PC assembly learners'], ['Resolve a DDR5 mismatch and a low-wattage PSU selection, then verify simulated POST'], 'Compatibility rules are intentionally simplified. Individual component catalogue entries remain planned; no hardware boot, physical assembly, or PSU qualification is claimed.', 'Compatibility rules and tests in src/lab/models.ts and ComponentDrills.tsx.'),
   planned('motherboard-mounting', 'Motherboard mounting hardware', 'computer', ['PC assembly exercises']),
   planned('computer-cables', 'Computer cables', 'computer', ['PC assembly and connector identification']),
   planned('graphics-card', 'Graphics card', 'computer', ['PC assembly and compatibility exercises']),
@@ -181,6 +229,7 @@ const network: CatalogueEntry[] = [
   planned('network-cable-tester', 'Network cable tester', 'network', ['Continuity and wire-map exercises']),
   planned('punch-down-tool', 'Punch-down tool', 'network', ['Cable termination exercises']),
   planned('ethernet-training-cables', 'Ethernet training cables', 'network', ['Cable identification exercises']),
+  item('rj45-continuity-repair', 'RJ45 continuity and wire-map repair drill', 'network', 'behavioral', 'Inspect eight T568B-style wire destinations, open faults, and crimp state, then measure and repair the actual wire state.', ['Eight wire destinations', 'Solver-backed continuity', 'Open/crimp state', 'Repair and verification'], ['Idealized low-resistance continuity; no physical cable certification'], ['RJ45 cable learners'], ['Find four mismapped/open faults and repair them', 'Verify all eight continuity checks'], 'Educational wire-map exercise only; no physical crimping, network link, or cable qualification.', 'Cable state, solver measurement, and tests in src/lab/models.ts and ComponentDrills.tsx.'),
   planned('rj45-connectors', 'RJ45 connectors', 'network', ['Cable-making exercises']),
   planned('managed-network-switch', 'Managed network switch hardware', 'network', ['Virtual port indicator exercises']),
   planned('router-hardware', 'Router hardware', 'network', ['Virtual port and link exercises']),
@@ -190,26 +239,26 @@ const instruments: CatalogueEntry[] = [
   item('instrument-dmm', 'Digital multimeter', 'instruments', 'functional', 'Place virtual probes and measure actual circuit behavior.', ['DC/AC voltage', 'DC current', 'Resistance', 'Continuity', 'Diode'], ['Educational ranges and warnings'], ['All solver-backed circuits'], ['Measure a divider and check continuity'], 'Idealized probes and educational uncertainty; not a calibrated instrument.', existingReference),
   item('instrument-scope', 'Oscilloscope', 'instruments', 'functional', 'Inspect simulated waveforms with channels, triggering, scales, cursors, and measurements.', ['Channels', 'Triggering', 'Time/voltage scales', 'Cursors', 'Waveform metrics'], ['Finite-timestep educational sampling'], ['Transient circuit signals'], ['Measure a generated waveform'], 'Idealized sampled signals; not a validated physical oscilloscope.', existingReference),
   item('instrument-generator', 'Function generator', 'instruments', 'functional', 'Generate simulated waveforms for circuit experiments.', ['Waveforms', 'Frequency', 'Amplitude', 'Offset'], ['Educational source parameters'], ['Solver-backed circuits'], ['Generate a sine wave and measure it'], 'Idealized signal source; not a calibrated arbitrary waveform generator.', existingReference),
-  item('instrument-logic', 'Logic analyzer', 'instruments', 'functional', 'Display thresholded digital transitions from transient solver data.', ['Channel selection', 'Threshold', 'CSV export'], ['Four displayed educational channels'], ['Digital and PWM signals'], ['Capture a logic transition'], 'Not the requested 24 MHz eight-channel hardware variant.', existingReference),
-  item('instrument-power', 'DC power supply', 'instruments', 'functional', 'Set an educational DC source and current limit.', ['Voltage', 'Current limit', 'Isolation warning'], ['Low-voltage educational model'], ['Circuit projects and breadboards'], ['Power a low-voltage LED circuit'], 'Not a certified isolated physical bench supply.', existingReference),
-  item('instrument-microscope', 'Inspection microscope', 'instruments', 'behavioral', 'Magnify actual vector component and joint representations.', ['Zoom', 'Component inspection'], ['Virtual magnification'], ['Circuit boards'], ['Inspect solder joints'], 'Simplified vector magnification only.'),
+  item('instrument-logic', 'Logic analyzer', 'instruments', 'functional', 'Display thresholded digital transitions from transient solver data.', ['Up to eight selectable educational channels', 'Threshold', 'CSV export'], ['Finite transient sample set; no validated 24 MHz sample rate'], ['Digital and PWM signals'], ['Capture a logic transition', 'Export thresholded channel data'], 'Educational analyzer only; the 24 MHz hardware sample-rate claim is withheld.', 'Existing transient-signal analyzer in src/components/instruments/AdditionalInstruments.tsx; idealized sampling.'),
+  item('instrument-power', 'DC power supply', 'instruments', 'functional', 'Set an educational DC source, output enable, and current limit.', ['Voltage', 'Current limit', 'Output enable'], ['Low-voltage educational model; no physical isolation claim'], ['Circuit projects and breadboards'], ['Power a low-voltage LED circuit'], 'Not a certified isolated physical bench supply.', existingReference),
+  planned('instrument-microscope', 'Standalone inspection microscope instrument', 'instruments', 'No standalone microscope instrument panel is implemented; the Arduino rework mission microscope is tracked separately as behavioral.'),
   item('instrument-tester', 'Component tester', 'instruments', 'functional', 'Run non-destructive educational component tests.', ['Continuity', 'Junction test', 'Impedance', 'Operating point'], ['Copied-circuit test measurements'], ['Existing circuit components'], ['Test a resistor or diode'], 'Plausible educational results are not manufacturer validation.', existingReference),
 ];
 
-export const CATALOGUE: CatalogueEntry[] = [...tools, ...breadboards, ...embedded, ...sensors, ...power, ...computer, ...network, ...instruments];
+export const CATALOGUE: CatalogueEntry[] = [...tools, ...breadboards, ...components, ...embedded, ...sensors, ...power, ...computer, ...network, ...instruments];
 
-export const PROFESSIONAL_PATHWAYS = [
+export const PROFESSIONAL_PATHWAYS: { id: string; name: string; status: 'existing' | 'behavioral' | 'planned'; note: string }[] = [
   { id: 'basic-electronics', name: 'Basic electronics', status: 'existing' as const, note: 'Existing DC and measurement lessons can support this pathway.' },
-  { id: 'breadboard-construction', name: 'Breadboard circuit construction', status: 'behavioral' as const, note: 'New breadboard workspace; exercises are being verified.' },
+  { id: 'breadboard-construction', name: 'Breadboard circuit construction', status: 'behavioral' as const, note: 'Connected 830/400-point hole models, solver measurements, placement, and browser-tested LED repair.' },
   { id: 'multimeter-operation', name: 'Multimeter operation', status: 'existing' as const, note: 'Existing solver-backed multimeter lessons.' },
-  { id: 'soldering-desoldering', name: 'Soldering and desoldering', status: 'behavioral' as const, note: 'Existing soldering plus new desoldering tool workflow.' },
-  { id: 'arduino-programming', name: 'Arduino programming', status: 'behavioral' as const, note: 'Behavioral firmware exercises; not binary emulation.' },
-  { id: 'esp32-embedded', name: 'ESP32 and embedded electronics', status: 'planned' as const, note: 'Catalogue and pin-map planning only.' },
-  { id: 'sensors-displays', name: 'Sensors and displays', status: 'behavioral' as const, note: 'DHT11/HC-SR04 behavioral inputs work; displays and remaining modules are planned.' },
-  { id: 'motor-control', name: 'Motor control', status: 'planned' as const, note: 'Catalogue planning only.' },
-  { id: 'power-electronics', name: 'Power electronics', status: 'planned' as const, note: 'Catalogue planning and safety boundaries.' },
-  { id: 'computer-repair', name: 'Computer assembly and repair', status: 'planned' as const, note: 'Catalogue planning only.' },
-  { id: 'cable-construction', name: 'Cable construction', status: 'planned' as const, note: 'Catalogue planning only.' },
+  { id: 'soldering-desoldering', name: 'Soldering and desoldering', status: 'behavioral' as const, note: 'Existing repair missions plus the Arduino J2 inspection, desoldering, replacement, solder, and verification workflow.' },
+  { id: 'arduino-programming', name: 'Arduino programming', status: 'behavioral' as const, note: 'Eight declared board profiles with behavioral firmware exercises; not compiled AVR/ESP32 binary emulation.' },
+  { id: 'esp32-embedded', name: 'ESP32 and embedded electronics', status: 'behavioral' as const, note: 'ESP32 and ESP8266-style behavioral maps and pin validation; no binary, wireless, or vendor peripheral emulation.' },
+  { id: 'sensors-displays', name: 'Sensors and displays', status: 'behavioral' as const, note: 'Environmental inputs and selected peripheral readouts work; barometric, servo, chassis, and kit groupings remain planned.' },
+  { id: 'motor-control', name: 'Motor control', status: 'behavioral' as const, note: 'Generic solver-backed DC motor/driver drill; servo, chassis, and exact L298N behavior remain planned.' },
+  { id: 'power-electronics', name: 'Power electronics', status: 'behavioral' as const, note: 'Educational converter equations and current-limited supply; no vendor, ripple, thermal, isolation, or mains qualification.' },
+  { id: 'computer-repair', name: 'Computer assembly and repair', status: 'behavioral' as const, note: 'Generic compatibility/POST gate works; individual PC parts and physical assembly remain planned.' },
+  { id: 'cable-construction', name: 'Cable construction', status: 'behavioral' as const, note: 'RJ45 wire-map and continuity drill works; physical crimping and network qualification remain planned.' },
   { id: 'advanced-diagnosis', name: 'Advanced circuit diagnosis', status: 'existing' as const, note: 'Existing repair missions and diagnosis tools.' },
 ];
 

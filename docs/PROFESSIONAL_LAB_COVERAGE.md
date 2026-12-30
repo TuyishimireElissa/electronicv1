@@ -1,214 +1,213 @@
 # Professional laboratory request coverage checklist
 
-Status legend: **F** = functional existing solver/instrument workflow; **B** = explicit behavioral/educational interaction; **P** = planned catalogue/reference only. “Existing” in a note means the original project already provided the workflow. No **P** item is marked complete.
+This checklist is generated from `src/lab/catalogue.ts`; the catalogue test enforces the entry count, unique IDs, status totals, and verification metadata. Status legend: **F** = functional existing solver/instrument workflow; **B** = explicit behavioral/educational interaction; **P** = planned catalogue/reference only. A planned entry is never represented as an interactive completion.
 
-## Tool cabinet
+Audited total: **111 entries — 8 functional, 42 behavioral, 61 planned**. Generic solver support is not promoted to a manufacturer-specific model. Each non-planned row names concrete unit/browser evidence; planned rows are catalogue-only.
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| 31-in-1 screwdriver set | B | Virtual bit/screw matching; no torque or fastener wear model. |
-| 115-in-1 precision screwdriver set | B | Precision bit selection and enclosure opening; no physical torque model. |
-| Clamp / helping hands | B | Virtual board clamping state only. |
-| DT-830B-style multimeter | F | Existing solver-backed meter plus breadboard probe modes; educational, not a calibrated manufacturer model. |
-| 24 MHz 8-channel USB logic analyzer | B | Existing logic transitions/CSV; current display is four educational channels, not a validated 24 MHz eight-channel instrument. |
-| ESD-15 tweezers | B | Virtual pick/place and LED replacement; no grip/damage physics. |
-| Soldering iron | B | Existing joint reflow/replacement workflow; no heat-transfer or fume physics. |
-| 0.8 mm solder | B | Solder-feed selection for the virtual joint workflow; no alloy/mass model. |
-| Desoldering pump | B | Discrete joint removal/restoration; no molten-solder fluid dynamics. |
-| KADA 878D++ rework station | B | Generic temperature/joint controls; not a validated KADA thermal model. |
-| 8586 rework/soldering station | B | Generic hot-air/soldering controls; no airflow or convection model. |
-| ESD mat and wrist strap | B | Visible safety interlock only; not physical ESD certification. |
-| Heat-resistant mat | B | Virtual protected work surface; no heat-resistance certification. |
-| Fume extractor | B | Simulated fan/fume indicator; not measured air quality. |
-| Inspection microscope | B | Magnifies the actual simplified vector representation; not an optical inspection model. |
+## Implemented workflows
 
-## Breadboards and wiring
+- Connected 830- and 400-point breadboards with hole nets, placement, probes, solver translation, and separate persistence.
+- Restricted C-like firmware interpreter with eight declared board profiles, GPIO/PWM/analog aliases, ADC saturation, serial output, and input interrupts; it does not execute compiled AVR/ESP32 firmware.
+- Arduino Uno rework mission with PH1/115-in-1 selection, isolation and safety interlocks, microscope evidence, solver-backed meter readings, desoldering, tweezers placement, solder feed/temperature checks, and fresh verification.
+- Eight educational logic-analyzer channels with thresholded transient signals and CSV export; no validated 24 MHz hardware sample rate is claimed.
+- Component drills for selected peripherals, solver-backed DC motor/driver behavior, MB102/buck/boost equations, generic PC compatibility/POST, and RJ45 continuity/wire-map repair.
+- Existing multimeter, oscilloscope, function generator, bench supply, LCR meter, frequency counter, thermal estimate, component tester, and Bode plot remain available. Current limiting uses a bounded solver search; physical isolation is not claimed.
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| 830-point breadboard | B | Exactly 830 holes, real row/rail net identities, solver translation, placement, probes, and tests. Rails are documented continuous educational rails. |
-| 400-point breadboard | B | Exactly 400 holes with the same net model and solver translation. |
-| MB102 3.3 V / 5 V power module | P | Catalogue reference only; exact variant and regulator behavior are not implemented. |
-| Male-to-male jumper wires | P | Generic board jumper interaction exists, but this exact catalogue variant is not separately claimed. |
-| Male-to-female jumper wires | P | Catalogue reference only; connector-specific geometry is not implemented. |
+## Item-by-item audit
 
-## Components
+### Tool cabinet (15)
 
-All entries below have catalogue guidance, but their full component-specific interactive models are **P** unless the existing solver already supports the generic type. Generic breadboard parts are not represented as validated manufacturer parts.
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| 31-in-1 screwdriver set | B | Select the 31-in-1 set and exercise bit matching; the mission rejects it for the PH1 enclosure screw. Limitation: Simplified selection and mission rejection only; screw removal/refitting is not a complete 31-in-1 workflow and no torque, stripping, or real-fastener model is claimed. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| 115-in-1 precision screwdriver set | B | Handle small precision fasteners in device repair training. Limitation: No physical torque, wear, or fastener manufacturing model. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| Electronics clamp and helping hands | B | Toggle a virtual helping-hands clamp required by the rework safety interlock. Limitation: No mechanical stability, grip, or physics simulation. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| DT-830B-style digital multimeter | F | Measure solver-backed DC voltage/current, resistance, continuity, and diode behavior in the rework mission and existing instrument bench. Limitation: Ideal probes and educational uncertainty; not a manufacturer-specific meter model or calibrated AC meter. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (solver readings and OL evidence) |
+| 8-channel logic analyzer (24 MHz hardware label unvalidated) | B | Capture thresholded digital transitions from available transient-circuit signals and export them as CSV. Limitation: Educational display and CSV only. The original 24 MHz hardware label is not a validated sample-rate, bandwidth, or manufacturer claim; no controller-specific capture is claimed. | tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV contents) |
+| ESD-15 precision tweezers | B | Select tweezers and place a known-good replacement J2 link after the mission joint is desoldered. Limitation: No general component picker, grip force, or component-damage model. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| Electric soldering iron | B | Reflow the replacement J2 joint after placement and the mission safety checks; existing repair missions also support joint reflow. Limitation: No heat transfer, solder alloy, or general component-installation physics. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| 0.8 mm solder wire | B | Provide the required solder-feed selection for the virtual J2 joint-reflow workflow. Limitation: No solder mass, alloy, or wetting physics. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| Desoldering pump | B | Remove the mission J2 link after diagnosis and the safety interlocks; place a separate replacement with tweezers. Limitation: Connection removal is discrete; no molten-solder fluid dynamics or general joint restoration. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| KADA 878D++ rework station | P | Exact station variant and hot-air/temperature workflow are not implemented; the generic soldering-iron mission is tracked separately. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 8586 hot-air and soldering station | P | Exact hot-air station variant and airflow/temperature workflow are not implemented; no station-specific behavior is claimed. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| ESD mat and wrist strap | B | Enable a visible ESD-safe workstate and soldering interlock. Limitation: A training interlock only; it does not certify physical ESD protection. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| Heat-resistant work mat | B | Toggle the virtual heat-mat checklist item required before mission desoldering and soldering. Limitation: No tool-placement, heat-transfer, or heat-resistance certification model. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| Fume extractor | B | Toggle the virtual extraction checklist item required before mission desoldering and soldering. Limitation: No fan, airflow, fume, or air-quality measurement model. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
+| Inspection microscope | B | Select the microscope tool and inspect the mission J2 joint and LED orientation. Limitation: No zoom control, optical magnification, or manufacturer inspection model. | src/lab/rework.test.ts and tests/browser/rework.spec.ts (tool state, interlocks, and solver workflow) |
 
-| Requested item | Status | Model / limitation |
-| --- | --- | --- |
-| Jumper and DC connectors | P | Generic two-terminal board jumper works; exact connector variants and pinouts remain planned. |
-| Arduino component kit | P | Kit grouping only; individual supported parts are tracked separately. |
-| SN74LS00N | P | Existing generic NAND solver type is available in Circuit Studio; exact IC pinout/package exercise is planned. |
-| CD4049 | P | Catalogue reference; exact IC behavior/pinout exercise is planned. |
-| 2N2222A | P | Existing generic NPN model; exact manufacturer parameters are not claimed. |
-| 2N3904 | P | Existing generic NPN model; exact manufacturer parameters are not claimed. |
-| TIP122 | P | Catalogue reference for Darlington motor exercises; no validated TIP122 model. |
-| IRF3710 | P | Catalogue reference for power switching; no validated IRF3710 model. |
-| 7809 | P | Existing generic regulator/zener circuits can support experiments; exact 7809 exercise is planned. |
-| L7805 | P | Existing generic regulator/zener circuits can support experiments; exact L7805 exercise is planned. |
-| 5.1 V Zener | B | Existing solver Zener model with educational 5.1 V default and limitations. |
-| 100 µF / 16 V capacitor | P | Existing generic capacitor solver; exact electrolytic variant/ratings exercise is planned. |
-| 5528 LDR | B | Generic breadboard thermistor/LDR behavioral model; not a calibrated 5528 curve. |
-| 5 V buzzer | P | Existing generic speaker/load model; exact active buzzer exercise is planned. |
-| Push buttons | B | Breadboard momentary switch and firmware input examples. |
-| Magnet wire | P | Catalogue reference only. |
-| Heat-shrink | P | Catalogue reference only. |
+### Breadboards and wiring (5)
 
-## Embedded boards and firmware
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| 830-point breadboard | B | Build circuits with real internal row and rail connections. Limitation: Simplified continuous rails and terminal geometry; not a manufacturing drawing. | src/lab/breadboard.test.ts and tests/browser/professional-lab.spec.ts (hole nets, placement, and measurements) |
+| 400-point breadboard | B | Build smaller circuits with actual internal connections. Limitation: Simplified continuous rails and terminal geometry. | src/lab/breadboard.test.ts and tests/browser/professional-lab.spec.ts (hole nets, placement, and measurements) |
+| MB102-style 3.3 V / 5 V breadboard power module | B | Explore input headroom and a simplified regulated-output exercise. Limitation: Generic MB102-style behavioral transfer only; not a validated MB102, regulator IC, thermal, or physical breadboard-power model. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (MB102 headroom and load-current equation) |
+| Male-to-male jumper wires | P | Virtual Male-to-male jumper wires catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Male-to-female jumper wires | P | Virtual Male-to-female jumper wires catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| Arduino Uno R3 | B | Restricted behavioral firmware interpreter, pin map, GPIO/analog/PWM/serial/interrupts; not AVR binary emulation. |
-| Arduino Nano | P | Catalogue/pin-map reference only. |
-| Arduino Mega 2560 | P | Catalogue/pin-map reference only. |
-| Arduino Leonardo | P | Catalogue/pin-map reference only. |
-| Arduino Micro | P | Catalogue/pin-map reference only. |
-| Arduino starter kit | P | Kit reference only. |
-| 30-experiment Arduino kit | P | Exercise catalogue only; no 30 prebuilt firmware models claimed. |
-| Arduino TinyML kit | P | No TinyML runtime claimed. |
-| ESP32 development board | P | Generic 3.3 V board reference; no ESP32 firmware/peripheral emulation claimed. |
-| WeMos D1 | P | Generic ESP8266 reference only. |
-| NodeMCU V3 | P | Generic NodeMCU reference only. |
-| CP2102 module | P | UART bridge reference only. |
-| ATmega328P-PU | P | Standalone microcontroller reference only. |
-| Ethernet shield | P | Network peripheral reference only. |
-| USB-host shield | P | USB peripheral reference only. |
-| MCP2515 CAN | P | CAN peripheral reference only. |
+### Components (17)
 
-The Uno code editor and serial monitor are real interactions. Other boards are not silently mapped to the Uno model.
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| DC connectors and sockets | P | Jumper and DC power connectors for breadboard and development-board circuits. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| General Arduino component kit | P | Starter components for Arduino learning projects. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| SN74LS00N NAND IC | P | Quad two-input NAND logic for digital circuit experiments. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| CD4049 logic IC | P | Inverting buffer IC for digital experiments. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 2N2222A transistor | P | Small-signal NPN transistor for switching exercises. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 2N3904 transistor | P | Small-signal NPN transistor for switching exercises. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| TIP122 Darlington transistor | P | Darlington transistor for educational motor-driver circuits. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| IRF3710 MOSFET | P | Power MOSFET for educational switching circuits. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 7809 regulator | P | Educational 9 V regulator circuit. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| L7805 regulator | P | Educational 5 V regulator circuit. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 5.1 V Zener diode | P | 5.1 V Zener diode for regulator and protection exercises. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 100 µF 16 V electrolytic capacitor | P | Electrolytic capacitor with polarity and voltage-rating guidance. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 5528 LDR | P | Light-dependent resistor for light-sensor circuits. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 5 V active buzzer | P | 5 V buzzer for audible indication. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Push buttons | P | Momentary switch for controller and breadboard inputs. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Magnet wire | P | Insulated wire for coil and motor exercises. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Heat-shrink tubing | P | Insulation and strain relief for cable-repair exercises. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 
-## Sensors, displays, motors, and external modules
+### Embedded boards and firmware (16)
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| HC-SR04 | B | User-controlled distance channel and HC-SR04-style firmware serial example; no ultrasonic/RF physics or calibration. |
-| HC-SR501 | P | Motion input exists for interrupt training, but a dedicated HC-SR501 module model is not claimed. |
-| Barometric pressure sensor | P | Pressure control is present for future work; no sensor transfer function/display yet. |
-| DHT11 | B | Temperature/humidity controls drive analog channels and controller-generated serial output; not calibrated DHT11 data. |
-| DS3231 RTC | P | Catalogue peripheral reference only. |
-| 16×2 I2C LCD | P | No interactive display yet. |
-| 1.3-inch OLED | P | No interactive display yet. |
-| TM1637 | P | No interactive display yet. |
-| 4×5 keypad | P | Catalogue reference only. |
-| 13.56 MHz RFID | P | No RF/tag simulation claimed. |
-| SIM800L | P | No external cellular service; any future data must be explicitly simulated. |
-| Micro SD | P | No file-system peripheral model yet. |
-| 1 kg load cell / HX711 | P | Load control exists for a future analog channel; no HX711 model yet. |
-| L298N | P | Existing generic motor load is not a validated L298N driver model. |
-| 3 V DC motor | B | Generic resistive motor solver model; mechanical dynamics are not modeled. |
-| MG995 servo | P | No servo dynamics/control model yet. |
-| 24 V DC motor | P | Catalogue high-voltage training reference only; simulation is required for any future model. |
-| 2WD chassis | P | Catalogue reference only. |
-| 4WD chassis | P | Catalogue reference only. |
-| 37-in-1 sensor kit | P | Kit grouping only; individual modules retain their own statuses. |
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| Arduino Uno R3 | B | Arduino Uno R3 virtual development-board training. ATmega328P behavioral pin map. Limitation: Behavioral D0–D13/A0–A5 subset only; no AVR binary emulation, validated ATmega328P electrical model, or full analog-as-digital header map. Arduino UNO R3 documentation and A000066 full pinout: https://docs.arduino.cc/hardware/uno-rev3/ and https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf; ATmega328P datasheet DS40002061. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| Arduino Nano | B | Arduino Nano virtual development-board training. Compact Arduino-compatible behavioral pin map. Limitation: Behavioral D0–D19/A0–A7 map only; no Nano variant identification, AVR binary emulation, or validated electrical model. Exact board revision must be confirmed. Arduino classic Nano documentation and A000005 full pinout: https://docs.arduino.cc/hardware/nano/ and https://docs.arduino.cc/resources/pinouts/A000005-full-pinout.pdf. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| Arduino Mega 2560 | B | Arduino Mega 2560 virtual development-board training. Expanded GPIO behavioral pin map. Limitation: Behavioral D0–D53/A0–A15 map and interpreter only; no AVR binary emulation, timer-peripheral fidelity, or hardware validation. Arduino Mega 2560 Rev3 documentation and A000067 full pinout: https://docs.arduino.cc/hardware/mega-2560/ and https://docs.arduino.cc/resources/pinouts/A000067-full-pinout.pdf. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| Arduino Leonardo | B | Arduino Leonardo virtual development-board training. USB/native-pin behavioral map. Limitation: Behavioral D0–D13/D18–D23 and A0–A11 map; no native USB, ATmega32U4, or vendor peripheral emulation. A6–A11 share physical digital pins and are not independent headers. Arduino Leonardo documentation and A000057 full pinout: https://docs.arduino.cc/hardware/leonardo/ and https://docs.arduino.cc/resources/pinouts/A000057-full-pinout.pdf. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| Arduino Micro | B | Arduino Micro virtual development-board training. Compact USB/native-pin behavioral map. Limitation: Behavioral D0–D13/D18–D23 and A0–A11 map; no native USB or ATmega32U4 emulation. Exact board revision must be confirmed; shared analog/digital pins are not independent headers. Arduino Micro documentation and A000053 full pinout: https://docs.arduino.cc/hardware/micro/ and https://docs.arduino.cc/resources/pinouts/A000053-full-pinout.pdf. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| Arduino starter kit | P | Arduino starter kit virtual development-board training. Board plus generic starter components. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 30-experiment Arduino training kit | P | 30-experiment Arduino training kit virtual development-board training. Exercise catalogue; no 30 prebuilt firmware models claimed. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Arduino TinyML training kit | P | Arduino TinyML training kit virtual development-board training. Exercise catalogue; no TinyML runtime claimed. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| ESP32 development board | B | ESP32 development board virtual development-board training. Generic 3.3 V ESP32 behavioral map. Limitation: No ESP32 binary, Wi-Fi/Bluetooth, ADC calibration, or peripheral emulation. A0–A7 are behavioral ADC aliases, not claimed physical GPIO/header numbers; use the official DevKitC header map for hardware. Espressif ESP32-DevKitC user guide: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html; ESP32-WROOM-32E datasheet: https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| WeMos D1 ESP8266 | B | WeMos D1 ESP8266 virtual development-board training. Generic ESP8266 behavioral map. Limitation: Behavioral D0–D8/TX/RX labels and raw-GPIO aliases only; D0 has no interrupt/PWM in this subset and A0 is the sole analog input. No ESP8266 binary, Wi-Fi, boot/strap, or calibrated ADC model; shared environmental aliases are not independent sensors. WEMOS D1 mini documentation: https://github.com/wemos/docs/blob/master/docs/en/d1/d1_mini_pro.rst; Espressif ESP8266EX datasheet: https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf. Exact board revision must be confirmed. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| ESP8266 NodeMCU V3 | B | ESP8266 NodeMCU V3 virtual development-board training. Generic NodeMCU behavioral map. Limitation: Behavioral D0–D8/TX/RX labels and raw-GPIO aliases only; D0 has no interrupt/PWM in this subset and A0 is the sole analog input. No ESP8266 binary, Wi-Fi, boot/strap, or calibrated ADC model; environmental aliases are not independent physical channels. NodeMCU v3 common silkscreen reference: https://www.hardwarebook.info/NodeMCU_v3 (not a manufacturer datasheet); Espressif ESP8266EX datasheet: https://www.espressif.com/sites/default/files/documentation/0a-esp8266ex_datasheet_en.pdf. Exact board revision and schematic must be confirmed. | src/lab/boards.test.ts and src/lab/firmware.test.ts (all declared profiles, aliases, ADC limits, and rejected pins) |
+| CP2102 USB-to-TTL module | P | CP2102 USB-to-TTL module virtual development-board training. UART bridge behavioural model. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| ATmega328P-PU | P | ATmega328P-PU virtual development-board training. Standalone microcontroller behavioural model. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Arduino Ethernet shield | P | Arduino Ethernet shield virtual development-board training. Network peripheral catalogue model. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Arduino USB host shield | P | Arduino USB host shield virtual development-board training. USB peripheral catalogue model. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| MCP2515 CAN module | P | MCP2515 CAN module virtual development-board training. CAN peripheral catalogue model. Limitation: Catalogue placeholder; no firmware execution or board-specific peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 
-## Power electronics
+### Sensors, displays, motors, and external modules (20)
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| 12 V / 2 A adapter | P | Catalogue reference only. |
-| Buck converter | P | No converter efficiency/load/temperature model yet. |
-| XL6009 boost converter | P | No converter efficiency/load/temperature model yet. |
-| Eight-AA holder | P | Catalogue reference only. |
-| TP4056 | P | Charging simplification and diagnostics are planned; no damaged-battery qualification. |
-| Three-slot 18650 holder | P | Catalogue reference only. |
-| Isolated current-limited bench supply | F | Existing educational DC source/current limit; not a certified physical isolation or mains-training qualification. |
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| HC-SR04 ultrasonic sensor | B | HC-SR04 ultrasonic sensor: Distance based on a virtual environmental distance control. Limitation: Behavioral environmental model, not a calibrated sensor or RF/ultrasonic physics model. No vendor protocol or external service is claimed. | src/lab/firmware.test.ts (environmental distance input and serial readout) |
+| HC-SR501 PIR motion sensor | B | HC-SR501 PIR motion sensor: Motion state based on a virtual occupancy control. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| Digital barometric pressure sensor | P | Digital barometric pressure sensor: Catalogue reference only; no interactive pressure input or sensor transfer function. Limitation: Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| DHT11 temperature and humidity sensor | B | DHT11 temperature and humidity sensor: Temperature and humidity based on environmental controls. Limitation: Behavioral environmental model, not a calibrated sensor or RF/ultrasonic physics model. No vendor protocol or external service is claimed. | src/lab/firmware.test.ts (temperature/humidity input and serial readout) |
+| DS3231 RTC | B | DS3231 RTC: Virtual real-time clock peripheral. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 16×2 I2C LCD | B | 16×2 I2C LCD: Controller-generated text display. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 1.3-inch OLED display | B | 1.3-inch OLED display: Controller-generated graphics/text display. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| TM1637 four-digit display | B | TM1637 four-digit display: Controller-generated numeric display. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 4×5 matrix keypad | B | 4×5 matrix keypad: Virtual keypad input matrix. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 13.56 MHz RFID reader | B | 13.56 MHz RFID reader: Simulated tag identification without RF hardware. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| SIM800L GSM module | B | SIM800L GSM module: Simulated cellular data; no external service. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| Micro SD module | B | Micro SD module: Simulated file storage. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 1 kg load cell with HX711 | B | 1 kg load cell with HX711: Weight based on a virtual load control. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| Generic motor driver (L298N variant unvalidated) | B | Generic motor driver (L298N variant unvalidated): Generic enable/PWM control for a solver-backed DC motor; exact L298N behavior is planned. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 3 V DC motor | B | 3 V DC motor: Virtual motor speed/load response. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| MG995 servo | P | MG995 servo: Virtual servo angle control. Limitation: Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 24 V DC motor | B | 24 V DC motor: Virtual high-voltage motor exercise; simulation only. Limitation: Explicit educational model only. No calibrated sensor, RF/ultrasonic physics, vendor protocol, external service, physical card, or manufacturer-specific motor/driver fidelity is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (peripheral state and numerical readouts) |
+| 4WD robot chassis | P | 4WD robot chassis: Virtual four-wheel robot model. Limitation: Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 2WD robot chassis | P | 2WD robot chassis: Virtual two-wheel robot model. Limitation: Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| 37-in-1 sensor kit | P | 37-in-1 sensor kit: Catalogue grouping; individual models remain separately tracked. Limitation: Catalogue placeholder; no interactive sensor, display, motor, or peripheral simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 
-## Computer repair and server hardware
+### Power electronics (7)
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| Desktop motherboard | P | Assembly/compatibility exercise planned. |
-| CPU | P | Compatibility exercise planned. |
-| CPU cooler | P | Assembly exercise planned. |
-| RAM | P | Compatibility exercise planned. |
-| SSD | P | Storage installation exercise planned. |
-| PSU training model | P | Low-voltage training reference only; no hazardous PSU work. |
-| PC case | P | Assembly/disassembly exercise planned. |
-| Motherboard mounting hardware | P | Mounting exercise planned. |
-| Computer cables | P | Connector identification exercise planned. |
-| Graphics card | P | Compatibility exercise planned. |
-| Server hardware | P | Identification exercise planned. |
-| Server racks | P | Rack-layout exercise planned. |
-| Rack accessories | P | Installation exercise planned. |
-| PC PSU tester | P | Simulated diagnostics planned; no physical PSU qualification. |
-| PC diagnostic / boot-state tools | P | POST/boot-state feedback is not implemented. |
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| 12 V 2 A DC adapter | P | Virtual 12 V 2 A DC adapter catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Generic buck converter | B | Explore an open-loop educational voltage-reduction transfer. Limitation: Generic equation only; not an XL6009, manufacturer converter, thermal model, or regulated power design. | src/lab/models.test.ts (headroom, load, duty, efficiency, and power-balance equations) |
+| XL6009-style boost converter | B | Explore an explicitly simplified educational voltage-increase transfer. Limitation: Generic XL6009-style label only; no validated XL6009 regulation, inductor, ripple, thermal, or manufacturer model. | src/lab/models.test.ts (headroom, load, duty, efficiency, and power-balance equations) |
+| Eight-AA battery holder | P | Virtual Eight-AA battery holder catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| TP4056 charging module | P | Virtual TP4056 charging module catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Three-slot 18650 battery holder | P | Virtual Three-slot 18650 battery holder catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Educational current-limited DC bench supply | F | Provide a current-limited educational DC source with an output-enable control. Limitation: Idealized source and current limit; not a certified isolated physical supply or mains-training qualification. | src/sim/solver.test.ts, src/components/instruments/Sources.tsx, and tests/browser/instruments.spec.ts (real source/current-limit state; no isolation claim) |
 
-## Connectivity and cable construction
+### Computer repair and server hardware (16)
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| RJ45 crimping tool | P | Identification/assembly exercise planned. |
-| Network cable tester | P | Continuity/wire-map exercise planned. |
-| Punch-down tool | P | Termination exercise planned. |
-| Ethernet training cables | P | Identification exercise planned. |
-| RJ45 connectors | P | Cable-making exercise planned. |
-| Managed switch | P | Port indicator exercise planned. |
-| Router | P | Port/link exercise planned. |
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| Desktop motherboard | P | Virtual Desktop motherboard catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| CPU | P | Virtual CPU catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| CPU cooler | P | Virtual CPU cooler catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| RAM | P | Virtual RAM catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| SSD | P | Virtual SSD catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Power supply training model | P | Virtual Power supply training model catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| PC case | P | Virtual PC case catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| PC assembly compatibility bench | B | Select generic motherboard, CPU, memory, cooler, case, PSU, graphics, and storage options and receive compatibility feedback. Limitation: Compatibility rules are intentionally simplified. Individual component catalogue entries remain planned; no hardware boot, physical assembly, or PSU qualification is claimed. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (compatibility and simulated POST gate) |
+| Motherboard mounting hardware | P | Virtual Motherboard mounting hardware catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Computer cables | P | Virtual Computer cables catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Graphics card | P | Virtual Graphics card catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Server hardware | P | Virtual Server hardware catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Server racks | P | Virtual Server racks catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Rack installation accessories | P | Virtual Rack installation accessories catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Computer PSU tester | P | Virtual Computer PSU tester catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| PC diagnostic instruments | P | Virtual PC diagnostic instruments catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 
-## Measurement bench
+### Connectivity and cable construction (8)
 
-| Requested item | Status | Interactive coverage and honest limitation |
-| --- | --- | --- |
-| Multimeter with probes/modes/warnings | F | Solver-backed voltage, current, resistance, continuity, and diode measurements. |
-| Oscilloscope | F | Existing channels, triggering, scales, cursors, measurements, and finite-timestep sampling guide. |
-| Logic analyzer transitions | F | Existing thresholded transient transitions and CSV; not the requested eight-channel/24 MHz variant. |
-| Function generator | F | Existing idealized waveform source. |
-| DC supply | F | Existing educational source/current limit. |
-| Inspection microscope | B | Simplified vector magnification. |
-| Component tester | F | Existing copied-circuit educational tests; not manufacturer validation. |
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| RJ45 crimping tool | P | Virtual RJ45 crimping tool catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Network cable tester | P | Virtual Network cable tester catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Punch-down tool | P | Virtual Punch-down tool catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Ethernet training cables | P | Virtual Ethernet training cables catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| RJ45 continuity and wire-map repair drill | B | Inspect eight T568B-style wire destinations, open faults, and crimp state, then measure and repair the actual wire state. Limitation: Educational wire-map exercise only; no physical crimping, network link, or cable qualification. | src/lab/models.test.ts and tests/browser/component-drills.spec.ts (solver continuity and wire-state repair) |
+| RJ45 connectors | P | Virtual RJ45 connectors catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Managed network switch hardware | P | Virtual Managed network switch hardware catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Router hardware | P | Virtual Router hardware catalogue module. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
 
-## Visual, career, and free-lab requirements
+### Measurement bench (7)
 
-| Requested capability | Status | Coverage / boundary |
-| --- | --- | --- |
-| Workshop default | Existing | Original Workshop route remains the initial route. |
-| Original 2.5D/3D workbench | Existing / partial | Existing simplified 2.5D scene; not claimed as a full 3D engineering renderer. |
-| Copper traces and workbench materials | Existing / B | Existing scene and new copper-colored board leads/surfaces. |
-| Picking, rotation, zoom | Existing / B | Existing scene rotation/zoom and repair picking; new board provides picking and zoom, not board rotation. |
-| Tool movement and probes/wires | Existing / B | Existing repair tools and schematic wiring; new breadboard placement/probes/jumpers. |
-| Solder inspection/replacement animation | Existing / partial | Existing repair station workflow; the new LED panel has state feedback but no dedicated new animation. |
-| Optional sound | Existing | Existing locally synthesized workshop cues and firmware sound toggle. |
-| Orders, upgrades, XP | Existing / B | Existing career orders/upgrades; new verified LED repair awards 150 XP once per mission run. |
-| Free laboratory mode | Existing / B | Original Free bench and new offline Virtual lab are available. |
+| Entry | Status | Actual coverage and limitation | Verification |
+| --- | --- | --- | --- |
+| Digital multimeter | F | Place virtual probes and measure actual circuit behavior. Limitation: Idealized probes and educational uncertainty; not a calibrated instrument. | src/sim/measurements.test.ts and tests/browser/instruments.spec.ts |
+| Oscilloscope | F | Inspect simulated waveforms with channels, triggering, scales, cursors, and measurements. Limitation: Idealized sampled signals; not a validated physical oscilloscope. | src/sim/scope.test.ts and tests/browser/instruments.spec.ts |
+| Function generator | F | Generate simulated waveforms for circuit experiments. Limitation: Idealized signal source; not a calibrated arbitrary waveform generator. | src/sim/frequency.test.ts and tests/browser/instruments.spec.ts |
+| Logic analyzer | F | Display thresholded digital transitions from transient solver data. Limitation: Educational analyzer only; the 24 MHz hardware sample-rate claim is withheld. | tests/browser/instruments.spec.ts (eight-channel initialization and thresholded CSV) |
+| DC power supply | F | Set an educational DC source, output enable, and current limit. Limitation: Not a certified isolated physical bench supply. | tests/browser/instruments.spec.ts (bench supply controls and solver state) |
+| Standalone inspection microscope instrument | P | No standalone microscope instrument panel is implemented; the Arduino rework mission microscope is tracked separately as behavioral. Limitation: Catalogue placeholder only; no interactive electrical or physical simulation is claimed. | Catalogue audit only; no interactive completion claimed. |
+| Component tester | F | Run non-destructive educational component tests. Limitation: Plausible educational results are not manufacturer validation. | src/sim/measurements.test.ts and tests/browser/instruments.spec.ts |
 
 ## Academy pathway coverage
 
-The original Academy has eight complete lesson pathways. This professional map makes the requested 12 subjects explicit without changing legacy progress.
+The original Academy retains its eight complete lesson pathways. The professional map below adds twelve subject areas; it does not change legacy progress or imply that every pathway is complete.
 
-| Pathway | Status | Completion evidence |
+| Pathway | Status | Coverage note |
 | --- | --- | --- |
-| Basic electronics | Existing | Existing lessons, demonstrations, experiments, measurements, and assessments. |
-| Breadboard construction | B | Connected-hole board, solver measurements, LED evidence; exercises are browser-tested. |
-| Multimeter operation | Existing / B | Existing Academy plus breadboard meter workflows. |
-| Soldering/desoldering | B | Existing repair station plus guided LED replacement/verification. |
-| Arduino programming | B | Behavioral firmware exercises checked against live state; not binary emulation. |
-| ESP32/embedded | P | Catalogue/pin-map reference only. |
-| Sensors/displays | B / P | DHT11-style and HC-SR04-style inputs work; displays and remaining modules are planned. |
-| Motor control | P | Generic motor solver exists, but the requested interactive pathway is planned. |
-| Power electronics | P | Existing bench source only; converters/chargers and pathway assessment are planned. |
-| Computer repair | P | Catalogue reference only; PC assembly/POST exercises are planned. |
-| Cable construction | P | Catalogue reference only. |
-| Advanced diagnosis | Existing | Existing solver-backed repair missions and verification. |
+| Basic electronics | Existing | Existing DC and measurement lessons can support this pathway. |
+| Breadboard circuit construction | B | Connected 830/400-point hole models, solver measurements, placement, and browser-tested LED repair. |
+| Multimeter operation | Existing | Existing solver-backed multimeter lessons. |
+| Soldering and desoldering | B | Existing repair missions plus the Arduino J2 inspection, desoldering, replacement, solder, and verification workflow. |
+| Arduino programming | B | Eight declared board profiles with behavioral firmware exercises; not compiled AVR/ESP32 binary emulation. |
+| ESP32 and embedded electronics | B | ESP32 and ESP8266-style behavioral maps and pin validation; no binary, wireless, or vendor peripheral emulation. |
+| Sensors and displays | B | Environmental inputs and selected peripheral readouts work; barometric, servo, chassis, and kit groupings remain planned. |
+| Motor control | B | Generic solver-backed DC motor/driver drill; servo, chassis, and exact L298N behavior remain planned. |
+| Power electronics | B | Educational converter equations and current-limited supply; no vendor, ripple, thermal, isolation, or mains qualification. |
+| Computer assembly and repair | B | Generic compatibility/POST gate works; individual PC parts and physical assembly remain planned. |
+| Cable construction | B | RJ45 wire-map and continuity drill works; physical crimping and network qualification remain planned. |
+| Advanced circuit diagnosis | Existing | Existing repair missions and diagnosis tools. |
 
 ## Repair mission coverage
 
-| Requested fault family | Status | Evidence / workflow |
+| Fault family | Status | Evidence / workflow |
 | --- | --- | --- |
 | Mouse | Existing | Indicator LED and scroll-indicator missions with measurements and verification. |
 | Speaker | Existing | No-sound and low-volume variants. |
-| LED | Existing / B | Existing LED missions plus new breadboard open-LED mission. |
+| LED | Existing / B | Existing LED missions plus breadboard open-LED and Arduino J2 repair workflows. |
 | Regulator | Existing | Low-voltage Zener regulation faults. |
 | Keyboard | Existing | Backlight and logic faults. |
-| Arduino sensor | P | Existing temperature-module mission is not relabelled as a complete Arduino sensor mission. |
-| LCD | P | No LCD repair mission yet. |
-| Motor | Existing | Winding and enable-switch faults. |
-| Jumper | P | Board jumpers work, but a dedicated jumper-fault mission is planned. |
+| Arduino sensor | P | A dedicated complete Arduino sensor repair mission is not claimed; firmware and peripheral drills are separate. |
+| LCD | P | No interactive 16×2 LCD repair mission yet. |
+| Motor | Existing | Winding and enable-switch faults; the additional generic motor drill is behavioral. |
+| Jumper | P | Breadboard jumpers work, but a dedicated jumper-fault mission is not claimed. |
 | Orientation | B / P | Pin orientation and swapping work; a dedicated orientation mission is planned. |
-| PC startup | P | No POST/boot-state mission yet. |
+| PC startup | B / P | Generic compatibility/POST gate works; no executed BIOS, full boot mission, or physical startup qualification. |
 
 ## References and physical validation
 
-The catalogue's model-reference field identifies existing solver/instrument implementations or says that an exact manufacturer datasheet/variant must be confirmed. It does not fabricate manufacturer specifications or citations. Real hardware validation, physical Windows execution, remote CI, and calibrated instrument verification remain separate from local browser tests.
+The catalogue model-reference field identifies existing solver/instrument implementations or asks for the exact manufacturer datasheet/variant. External links are references, not evidence of physical validation. Real hardware, calibrated instruments, physical Windows execution, remote CI, and certified electrical safety remain separate from local tests.
+
+Use qualified supervision and suitable physical equipment for mains voltage, live power supplies, damaged batteries, soldering, ESD, PC/PSU disassembly, server/rack work, cable crimping, and actual sensor/RF/cellular/network behavior.

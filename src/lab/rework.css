@@ -1,0 +1,138 @@
+/* Original 2.5D Arduino rework milestone. */
+.rework-workspace { min-width: 0; }
+.rework-model-notice { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 14px; padding: 11px 13px; border: 1px solid rgba(245,189,98,.25); border-radius: 7px; background: rgba(245,189,98,.045); }
+.rework-model-notice > svg { flex: 0 0 auto; color: var(--orange); }
+.rework-model-notice strong { color: var(--text-soft); font-size: 11px; }
+.rework-model-notice p { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.rework-start-panel { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 24px; align-items: center; padding: 24px; border: 1px solid rgba(201,133,85,.35); border-radius: 12px; background: radial-gradient(ellipse at 15% 0%, rgba(201,133,85,.13), transparent 55%), linear-gradient(135deg, #17272b, var(--panel-soft)); }
+.rework-start-panel h2 { margin-top: 6px; font-size: 25px; }
+.rework-start-panel p { max-width: 760px; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.rework-start-meta { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 17px; }
+.rework-start-meta span { padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--lab-copper-light); font-size: 9px; }
+.rework-start-actions { display: flex; flex-direction: column; gap: 12px; }
+.rework-start-actions label, .rework-tool-settings label, .rework-solder-settings label, .rework-sensor-inputs label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 9px; }
+.rework-start-actions select, .rework-tool-settings select, .rework-solder-settings input, .rework-sensor-inputs input { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 5px; background: #0d181f; color: var(--text-soft); font-size: 10px; }
+.rework-start-actions .btn { width: 100%; }
+
+.rework-scene { overflow: hidden; border: 1px solid #45645b; border-radius: 13px; background: #0c171e; box-shadow: 0 18px 45px rgba(0,0,0,.25); }
+.rework-scene-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 11px 15px; border-bottom: 1px solid #2c4945; background: linear-gradient(110deg, #172a2e, #101a21); }
+.rework-scene-header > div { display: flex; flex-direction: column; gap: 4px; }
+.rework-scene-header strong { color: #e1eee5; font-size: 14px; }
+.live-current { display: inline-flex; align-items: center; gap: 6px; color: #8ba99b; font-size: 9px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+.live-current i { width: 7px; height: 7px; border-radius: 50%; background: #71867e; }
+.live-current.on { color: var(--accent); }
+.live-current.on i { background: var(--accent); box-shadow: 0 0 10px rgba(98,230,207,.7); }
+.rework-scene-canvas { position: relative; width: 100%; overflow: hidden; aspect-ratio: 1200 / 760; background: #0c151b; }
+.rework-scene-svg { display: block; width: 100%; height: 100%; transition: filter .25s ease; }
+.rework-scene.light-off .rework-scene-svg { filter: brightness(.58) saturate(.75); }
+.rework-lamp { transition: opacity .25s; }
+.rework-tool-graphic, .soldering-tool { animation: rework-tool-float 2.8s ease-in-out infinite; }
+.rework-camera-controls { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid rgba(151,184,169,.28); border-radius: 7px; background: rgba(9,20,24,.88); backdrop-filter: blur(8px); }
+.rework-camera-controls button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #b4c9bd; }
+.rework-camera-controls button:hover, .rework-camera-controls button.active { border-color: rgba(98,230,207,.45); color: var(--accent); background: rgba(98,230,207,.1); }
+.rework-camera-controls > span { padding: 0 5px; color: #a9c4b8; font-size: 8px; white-space: nowrap; }
+.rework-scene-hint { position: absolute; bottom: 16px; left: 14px; z-index: 1; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 360px); padding: 6px 8px; border-radius: 5px; background: rgba(9,20,24,.76); color: #a9c4b8; font-size: 9px; pointer-events: none; }
+.rework-scene-hint svg { flex: 0 0 auto; color: var(--accent); }
+.rework-test-point { cursor: pointer; outline: none; }
+.rework-test-point:hover circle:first-child, .rework-test-point:focus circle:first-child { stroke: #fff1b8; stroke-width: 3; }
+.rework-test-point.pending circle:first-child { stroke: #fff1b8; stroke-width: 4; }
+.rework-test-point.probe-a circle:first-child { stroke: #f07870; }
+.rework-test-point.probe-b circle:first-child { stroke: #8bc8ff; }
+.rework-step-track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 10px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel-soft); }
+.rework-step-track > div { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 7px 4px; border: 1px solid transparent; border-radius: 5px; color: var(--faint); }
+.rework-step-track > div.active { border-color: rgba(245,189,98,.35); color: var(--game-gold); background: rgba(245,189,98,.07); }
+.rework-step-track > div.done { color: var(--accent); }
+.rework-step-track span { display: grid; place-items: center; width: 20px; height: 20px; flex: 0 0 auto; border: 1px solid currentColor; border-radius: 50%; font-size: 9px; }
+.rework-step-track strong { overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.rework-control-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: 13px; align-items: start; margin-top: 13px; }
+.rework-action-panel, .rework-meter-panel, .rework-sensor-panel, .rework-evidence-panel { min-width: 0; padding: 13px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--panel-soft); }
+.rework-tool-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.rework-tool-grid button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; padding: 8px 5px; border: 1px solid var(--line); border-radius: 5px; background: #111d25; color: var(--muted); font-size: 9px; }
+.rework-tool-grid button:hover, .rework-tool-grid button.active { border-color: var(--game-gold); color: var(--game-gold); background: rgba(245,189,98,.08); }
+.rework-tool-grid svg { flex: 0 0 auto; }
+.rework-tool-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; }
+.rework-safety-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 11px; }
+.rework-safety-grid label, .rework-solder-settings > label:first-child, .rework-sensor-gate { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--muted); font-size: 9px; }
+.rework-safety-grid input, .rework-solder-settings input[type="checkbox"], .rework-sensor-gate input { accent-color: var(--accent); }
+.rework-power-control { color: var(--game-gold) !important; }
+.rework-action-buttons, .rework-mission-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.rework-solder-settings { display: grid; grid-template-columns: 1fr 125px auto; gap: 8px; align-items: end; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line-soft); }
+.rework-solder-settings .btn { white-space: nowrap; }
+.rework-diagnosis { margin-top: 13px; }
+.rework-diagnosis > div { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+.rework-diagnosis button { padding: 7px 8px; border: 1px solid var(--line); border-radius: 5px; background: #111d25; color: var(--muted); font-size: 9px; }
+.rework-diagnosis button.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+.rework-side-column { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rework-meter-modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.rework-meter-modes button { padding: 6px 2px; border: 1px solid var(--line); border-radius: 4px; background: #111c24; color: var(--muted); font-size: 8px; }
+.rework-meter-modes button.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+.rework-probe-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+.rework-meter-display { display: flex; align-items: baseline; justify-content: center; gap: 7px; min-height: 58px; margin-top: 9px; padding: 8px; border: 1px solid #36554e; border-radius: 5px; background: #0b1b19; }
+.rework-meter-display strong { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 26px; font-weight: 500; }
+.rework-meter-display span { color: var(--accent); font-size: 11px; }
+.rework-meter-panel > p, .rework-sensor-panel > p { margin-top: 7px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+.rework-probe-labels { display: flex; justify-content: space-between; gap: 5px; margin-top: 7px; color: var(--faint); font-size: 8px; }
+.rework-meter-help { color: var(--faint) !important; }
+.rework-sensor-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.rework-sensor-gate { margin-top: 9px; }
+.rework-sensor-panel .btn { margin-top: 9px; }
+.rework-score-track { height: 6px; overflow: hidden; border-radius: 5px; background: #273641; }
+.rework-score-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--game-gold), var(--accent)); transition: width .25s ease; }
+.rework-evidence-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 10px; }
+.rework-evidence-list span { color: var(--faint); font-size: 9px; }
+.rework-evidence-list span.done { color: var(--accent); }
+.rework-evidence-panel > p { margin-top: 9px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+.rework-evidence-panel > p strong { color: var(--text-soft); }
+.rework-evidence-panel .rework-score-note { color: var(--faint); }
+.rework-message { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(245,189,98,.25); border-radius: 6px; background: rgba(245,189,98,.045); color: var(--text-soft); font-size: 10px; line-height: 1.45; }
+.rework-message.success { border-color: rgba(98,230,207,.3); background: rgba(98,230,207,.05); color: var(--success); }
+.rework-message svg { flex: 0 0 auto; }
+.rework-bottom-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 13px; }
+.rework-bottom-actions > div:last-child { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.rework-netlist { min-width: 0; flex: 1; }
+.rework-netlist summary { cursor: pointer; color: var(--accent); font-size: 10px; }
+.rework-netlist-table { max-height: 210px; overflow: auto; margin-top: 8px; border: 1px solid var(--line-soft); border-radius: 5px; }
+.rework-netlist-table > div { display: grid; grid-template-columns: 1.2fr 1.5fr .8fr; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: 9px; }
+.rework-netlist-table > div:first-child { color: var(--text-soft); background: var(--panel-raised); }
+.rework-netlist > p { margin-top: 6px; color: var(--faint); font-size: 9px; }
+@keyframes rework-tool-float { 50% { transform: translateY(-5px); } }
+
+@media (max-width: 1200px) {
+  .rework-control-grid { grid-template-columns: 1fr; }
+  .rework-side-column { display: grid; grid-template-columns: 1fr 1fr; }
+  .rework-evidence-panel { grid-column: 1 / -1; }
+}
+@media (max-width: 800px) {
+  .rework-start-panel { grid-template-columns: 1fr; }
+  .rework-start-actions { max-width: 320px; }
+  .rework-step-track { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rework-scene-header { align-items: flex-start; flex-direction: column; }
+  .rework-scene-hint { max-width: calc(100% - 24px); bottom: 58px; }
+  .rework-camera-controls { right: 7px; bottom: 7px; }
+  .rework-camera-controls button { width: 24px; height: 24px; }
+  .rework-camera-controls > span { display: none; }
+  .rework-bottom-actions { flex-direction: column; }
+  .rework-bottom-actions > div:last-child { justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .rework-model-notice { padding: 9px; }
+  .rework-start-panel { padding: 15px; }
+  .rework-start-panel h2 { font-size: 21px; }
+  .rework-step-track { grid-template-columns: 1fr 1fr; }
+  .rework-step-track strong { white-space: normal; }
+  .rework-tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rework-tool-settings, .rework-solder-settings { grid-template-columns: 1fr; }
+  .rework-safety-grid { grid-template-columns: 1fr 1fr; }
+  .rework-side-column { display: flex; }
+  .rework-action-buttons, .rework-mission-buttons { flex-direction: column; }
+  .rework-action-buttons .btn, .rework-mission-buttons .btn { width: 100%; }
+  .rework-solder-settings .btn { width: 100%; }
+  .rework-netlist-table > div { grid-template-columns: 1fr; gap: 2px; }
+  .rework-scene-canvas { aspect-ratio: 1200 / 760; min-height: 260px; }
+  .rework-scene-svg { min-height: 260px; }
+  .rework-scene-hint { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rework-tool-graphic, .soldering-tool { animation: none; }
+  .rework-scene-svg, .rework-score-track i { transition: none; }
+}

@@ -3,9 +3,10 @@ import { CATALOGUE, PROFESSIONAL_PATHWAYS, catalogueCounts } from './catalogue';
 
 describe('professional laboratory catalogue', () => {
   it('has unique entries and twelve academy pathways', () => {
+    expect(CATALOGUE).toHaveLength(111);
     expect(new Set(CATALOGUE.map((entry) => entry.id)).size).toBe(CATALOGUE.length);
     expect(PROFESSIONAL_PATHWAYS).toHaveLength(12);
-    expect(catalogueCounts().planned).toBeGreaterThan(0);
+    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 42, planned: 61 });
   });
 
   it('contains every priority breadboard, tool, component, and embedded item', () => {
@@ -33,16 +34,37 @@ describe('professional laboratory catalogue', () => {
       'dc-adapter-12v2a', 'buck-converter', 'xl6009-boost', 'battery-holder-8aa', 'tp4056-charger', 'battery-holder-18650', 'isolated-bench-supply',
       'desktop-motherboard', 'cpu', 'cpu-cooler', 'ram', 'ssd', 'psu-training-model', 'pc-case', 'motherboard-mounting',
       'computer-cables', 'graphics-card', 'server-hardware', 'server-racks', 'rack-accessories', 'pc-psu-tester',
+      'pc-assembly-compatibility', 'rj45-continuity-repair',
       'rj45-crimping-tool', 'network-cable-tester', 'punch-down-tool', 'ethernet-training-cables', 'rj45-connectors', 'managed-network-switch', 'router-hardware',
       'instrument-dmm', 'instrument-scope', 'instrument-generator', 'instrument-logic', 'instrument-power', 'instrument-microscope', 'instrument-tester',
     ];
     required.forEach((id) => expect(ids.has(id), `missing catalogue entry ${id}`).toBe(true));
   });
 
+  it('marks implemented board profiles and drills behavioral with references', () => {
+    const byId = new Map(CATALOGUE.map((entry) => [entry.id, entry]));
+    for (const id of ['arduino-uno-r3', 'arduino-nano', 'arduino-mega-2560', 'arduino-leonardo', 'arduino-micro', 'esp32-devkit', 'wemos-d1-esp8266', 'nodemcu-v3']) {
+      expect(byId.get(id)?.status).toBe('behavioral');
+      expect(byId.get(id)?.modelReference).toMatch(/https?:\/\//);
+    }
+    for (const id of ['pc-assembly-compatibility', 'rj45-continuity-repair', 'buck-converter', 'xl6009-boost']) expect(byId.get(id)?.status).toBe('behavioral');
+    expect(byId.get('mg995-servo')?.status).toBe('planned');
+    expect(byId.get('logic-24mhz-8ch')?.simulationLimitations).toMatch(/24 MHz.*not a validated/);
+  });
+
+  it('keeps exact component variants in their own catalogue category', () => {
+    const components = CATALOGUE.filter((entry) => entry.category === 'components');
+    expect(components).toHaveLength(17);
+    expect(components.every((entry) => entry.status === 'planned')).toBe(true);
+    expect(CATALOGUE.filter((entry) => entry.category === 'breadboards').map((entry) => entry.id)).toEqual(['breadboard-830', 'breadboard-400', 'mb102-power-module', 'jumper-mm', 'jumper-mf']);
+  });
+
   it('does not label planned catalogue entries as functional', () => {
     for (const entry of CATALOGUE) {
       if (entry.status === 'planned') expect(entry.simulationLimitations).toMatch(/placeholder|no interactive|Catalogue/);
       expect(entry.modelReference.length).toBeGreaterThan(0);
+      expect(entry.verification.length).toBeGreaterThan(0);
+      if (entry.status !== 'planned') expect(entry.verification).not.toMatch(/required|no interactive/i);
       expect(entry.model).toMatch(/model/);
       expect(entry.exampleExercises.length).toBeGreaterThan(0);
     }

@@ -25,6 +25,17 @@ describe('MNA operating point', () => {
     expect(getComponentCurrent(result, 'R1')).toBeCloseTo(0.005, 6);
   });
 
+  it('regulates a nonlinear LED load at the requested current limit', () => {
+    const c = circuit([
+      component('V1', 'dc-source', { voltage: 5, currentLimit: 0.001 }), component('R1', 'resistor', { resistance: 330 }),
+      component('D1', 'led'), ground(),
+    ], [wire('w1', ['V1', '+'], ['R1', '1']), wire('w2', ['R1', '2'], ['D1', '1']), wire('w3', ['D1', '2'], ['GND', 'GND']), wire('w4', ['V1', '-'], ['GND', 'GND'])]);
+    const result = simulateCircuit(c, { analysis: 'dc' });
+    expect(result.currentLimitEngaged).toBe(true);
+    expect(Math.abs(getComponentCurrent(result, 'V1'))).toBeCloseTo(0.001, 5);
+    expect(getComponentVoltage(result, c, 'V1')).toBeGreaterThan(2);
+  });
+
   it('solves a loaded voltage divider', () => {
     const c = circuit([
       component('V1', 'dc-source', { voltage: 10 }), component('R1', 'resistor', { resistance: 1000 }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ENVIRONMENT, FIRMWARE_EXAMPLES, FirmwareMachine, runFirmwareSample } from './firmware';
+import { BOARD_PROFILES } from './boards';
 
 describe('behavioral Arduino-like firmware runtime', () => {
   it('executes setup and loop with real GPIO and simulated time', () => {
@@ -44,6 +45,40 @@ describe('behavioral Arduino-like firmware runtime', () => {
     const snapshot = runFirmwareSample('void setup() { Serial.begin(9600); } void loop() { Serial.println(1.23456); }', DEFAULT_ENVIRONMENT, 1);
     expect(snapshot.serial).toContain('1.23');
     expect(snapshot.serial).not.toContain('1.23456');
+  });
+
+  it('uses board-specific maps without silently substituting the Uno pinout', () => {
+    const mega = runFirmwareSample('void setup() { pinMode(13, OUTPUT); analogWrite(44, 128); Serial.println(analogRead(A15)); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.mega);
+    expect(mega.error).toBeNull();
+    expect(mega.pwm['44']).toBe(128);
+    const esp32 = runFirmwareSample('void setup() { pinMode(23, OUTPUT); analogWrite(18, 100); Serial.println(analogRead(A7)); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.esp32);
+    expect(esp32.error).toBeNull();
+    expect(esp32.pwm['18']).toBe(100);
+    const unsupported = runFirmwareSample('void setup() { analogWrite(9, 100); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.esp32);
+    expect(unsupported.error).toMatch(/not supported.*behavioral pwm map/);
+    const esp8266 = runFirmwareSample('void setup() { Serial.println(analogRead(A1)); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.wemos);
+    expect(esp8266.error).toMatch(/not supported|Unknown identifier/);
+    const numericAnalog = runFirmwareSample('void setup() { Serial.println(analogRead(0)); } void loop() {}', { ...DEFAULT_ENVIRONMENT, distanceCm: 100 }, 1, BOARD_PROFILES.esp32);
+    expect(numericAnalog.error).toBeNull();
+    expect(numericAnalog.serial).toContain('4095');
+    const unsupportedAnalog = runFirmwareSample('void setup() { Serial.println(analogRead(1)); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.wemos);
+    expect(unsupportedAnalog.error).toMatch(/not supported.*behavioral analog map/);
+    const digitalZero = runFirmwareSample('void setup() { pinMode(0, OUTPUT); digitalWrite(0, HIGH); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.esp32);
+    expect(digitalZero.error).toBeNull();
+    expect(digitalZero.digital['0']).toBe(1);
+    const esp8266Aliases = runFirmwareSample('void setup() { pinMode(2, OUTPUT); digitalWrite(2, HIGH); analogWrite(5, 100); Serial.println(D1); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.wemos);
+    expect(esp8266Aliases.error).toBeNull();
+    expect(esp8266Aliases.digital.D4).toBe(1);
+    expect(esp8266Aliases.pwm.D1).toBe(100);
+    expect(esp8266Aliases.serial).toContain('D1');
+    const unsupportedD0Pwm = runFirmwareSample('void setup() { analogWrite(D0, 100); } void loop() {}', DEFAULT_ENVIRONMENT, 1, BOARD_PROFILES.wemos);
+    expect(unsupportedD0Pwm.error).toMatch(/not supported.*behavioral pwm map/);
+  });
+
+  it('uses A0 as the single demonstrated distance channel on shared-ADC ESP8266 profiles', () => {
+    const snapshot = runFirmwareSample('void setup() { Serial.println(analogRead(A0)); } void loop() {}', { ...DEFAULT_ENVIRONMENT, distanceCm: 100, temperatureC: 125 }, 1, BOARD_PROFILES.wemos);
+    expect(snapshot.error).toBeNull();
+    expect(snapshot.serial).toContain('1023');
   });
 
   it('reports unsupported functions instead of executing them as JavaScript', () => {

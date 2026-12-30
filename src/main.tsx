@@ -5,6 +5,9 @@ import { LabProvider } from './state/LabContext';
 import './styles.css';
 import './game.css';
 import './lab/professional.css';
+import './lab/rework.css';
+import './lab/boards.css';
+import './lab/drills.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

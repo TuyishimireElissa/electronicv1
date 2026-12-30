@@ -117,7 +117,11 @@ test('catalogue search exposes honest status and the lab fits a narrow screen', 
   await page.locator('[data-catalogue-id="dht11"] summary').click();
   await expect(page.locator('[data-catalogue-id="dht11"]')).toContainText('Behavioral environmental model');
   await page.getByRole('textbox', { name: 'Search catalogue' }).fill('ESP32 development');
-  await expect(page.locator('[data-catalogue-id="esp32-devkit"]')).toContainText('PLANNED');
+  await page.locator('[data-catalogue-id="esp32-devkit"] summary').click();
+  await expect(page.locator('[data-catalogue-id="esp32-devkit"]')).toContainText('BEHAVIORAL');
+  await expect(page.locator('[data-catalogue-id="esp32-devkit"]')).toContainText('No ESP32 binary');
+  await page.locator('.pathway-card').filter({ hasText: 'Soldering and desoldering' }).getByRole('button', { name: 'Open related lab' }).click();
+  await expect(page.locator('.professional-tabs button').filter({ hasText: 'Arduino rework' })).toHaveAttribute('aria-selected', 'true');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.mobile-menu-button').click();

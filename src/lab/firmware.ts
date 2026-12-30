@@ -1,3 +1,5 @@
+import { BOARD_PROFILES, boardSupportsPin, type BoardProfile } from './boards';
+
 export interface EnvironmentalState {
   temperatureC: number;
   humidityPct: number;
@@ -436,11 +438,6 @@ function text(value: FirmwareValue): string {
   if (typeof value === 'object') return value.functionName;
   return String(value);
 }
-function pinName(value: FirmwareValue): string {
-  if (typeof value === 'string') return value.toUpperCase();
-  const pin = Math.trunc(numeric(value));
-  return pin >= 14 && pin <= 19 ? `A${pin - 14}` : String(pin);
-}
 function bool(value: FirmwareValue): boolean { return numeric(value) !== 0; }
 function serialValue(value: FirmwareValue): string {
   return typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : text(value);
@@ -466,10 +463,12 @@ export class FirmwareMachine {
   private callDepth = 0;
   private started = false;
   private lastError: string | null = null;
+  private profile: BoardProfile;
 
-  constructor(code: string, environment: EnvironmentalState = DEFAULT_ENVIRONMENT) {
+  constructor(code: string, environment: EnvironmentalState = DEFAULT_ENVIRONMENT, profile: BoardProfile = BOARD_PROFILES.uno) {
     this.code = code;
     this.environment = { ...environment };
+    this.profile = profile;
     this.parser = new Parser(code);
     this.parser.parse();
   }
@@ -506,12 +505,15 @@ export class FirmwareMachine {
   setEnvironmental(patch: Partial<EnvironmentalState>): FirmwareSnapshot {
     this.environment = { ...this.environment, ...patch };
     const motionPin = this.environment.motion ? 1 : 0;
-    this.setDigitalInput('2', motionPin, true);
+    this.setDigitalInput(this.profile.motionPin, motionPin, true);
     return this.snapshot();
   }
 
   setAnalogInput(pin: string, value: number): void {
-    this.analogOverrides[pin.toUpperCase()] = Math.max(0, Math.min(1023, value));
+    const normalized = pin.toUpperCase();
+    if (!boardSupportsPin(this.profile, normalized, 'analog')) throw new FirmwareRuntimeError(`Pin ${normalized} is not supported by the ${this.profile.name} behavioral analog map.`);
+    const maximum = 2 ** this.profile.adcBits - 1;
+    this.analogOverrides[normalized] = Number.isFinite(value) ? Math.max(0, Math.min(maximum, value)) : 0;
   }
 
   clearSerial(): void { this.serial = ''; }
@@ -535,6 +537,23 @@ export class FirmwareMachine {
     };
   }
 
+  private normalizePin(value: FirmwareValue, kind: 'digital' | 'analog' | 'pwm' | 'interrupt' = 'digital'): string {
+    let pin: string;
+    if (typeof value === 'string') {
+      const raw = value.toUpperCase();
+      pin = this.profile.pinAliases?.[raw] ?? raw;
+    } else {
+      const numericPin = Math.trunc(numeric(value));
+      const raw = String(numericPin);
+      const base = this.profile.analogAliasBase;
+      if (this.profile.pinAliases?.[raw]) pin = this.profile.pinAliases[raw];
+      else if (kind === 'analog' && numericPin >= 0 && numericPin < this.profile.analogPins.length) pin = `A${numericPin}`;
+      else pin = kind === 'analog' && base !== null && numericPin >= base && numericPin < base + this.profile.analogPins.length ? `A${numericPin - base}` : raw;
+    }
+    if (!boardSupportsPin(this.profile, pin, kind)) throw new FirmwareRuntimeError(`Pin ${pin} is not supported by the ${this.profile.name} behavioral ${kind} map.`);
+    return pin;
+  }
+
   private event(type: string, message: string): void {
     this.events.push({ timeMs: this.timeMs, type, message });
     if (this.events.length > 200) this.events.shift();
@@ -548,6 +567,12 @@ export class FirmwareMachine {
   private lookup(name: string): FirmwareValue {
     for (let index = this.scopes.length - 1; index >= 0; index -= 1) if (name in this.scopes[index]) return this.scopes[index][name];
     if (name in CONSTANTS) return CONSTANTS[name];
+    const constant = name.toUpperCase();
+    if (/^A\d+$/.test(constant)) {
+      if (this.profile.analogPins.includes(constant)) return constant;
+      throw new FirmwareRuntimeError(`Pin ${constant} is not supported by the ${this.profile.name} behavioral analog map.`);
+    }
+    if (this.profile.digitalPins.includes(constant) || this.profile.pinAliases?.[constant]) return this.profile.pinAliases?.[constant] ?? constant;
     if (this.parser.functions.has(name)) return { functionName: name };
     throw new FirmwareRuntimeError(`Unknown identifier “${name}”.`);
   }
@@ -632,26 +657,26 @@ export class FirmwareMachine {
     if (fn) return this.callFunction(fn, args);
     switch (name) {
       case 'pinMode': {
-        const pin = pinName(args[0]);
+        const pin = this.normalizePin(args[0]);
         this.modes[pin] = text(args[1]).toUpperCase();
         this.event('gpio', `${pin} mode ${this.modes[pin]}`);
         return undefined;
       }
       case 'digitalWrite': {
-        const pin = pinName(args[0]);
+        const pin = this.normalizePin(args[0]);
         this.setDigitalOutput(pin, numeric(args[1]) ? 1 : 0);
         return undefined;
       }
-      case 'digitalRead': return this.digital[pinName(args[0])] ?? 0;
+      case 'digitalRead': return this.digital[this.normalizePin(args[0])] ?? 0;
       case 'analogWrite': {
-        const pin = pinName(args[0]);
+        const pin = this.normalizePin(args[0], 'pwm');
         const value = Math.max(0, Math.min(255, Math.trunc(numeric(args[1]))));
         this.pwm[pin] = value;
         this.setDigitalOutput(pin, value >= 128 ? 1 : 0);
         this.event('pwm', `${pin} duty ${value}/255`);
         return undefined;
       }
-      case 'analogRead': return this.readAnalog(pinName(args[0]));
+      case 'analogRead': return this.readAnalog(this.normalizePin(args[0], 'analog'));
       case 'delay': {
         const milliseconds = Math.max(0, Math.min(60000, numeric(args[0])));
         this.timeMs += milliseconds;
@@ -659,16 +684,16 @@ export class FirmwareMachine {
         return undefined;
       }
       case 'millis': return this.timeMs;
-      case 'digitalPinToInterrupt': return pinName(args[0]);
+      case 'digitalPinToInterrupt': return this.normalizePin(args[0], 'interrupt');
       case 'attachInterrupt': {
-        const pin = pinName(args[0]);
+        const pin = this.normalizePin(args[0], 'interrupt');
         const fn = args[1];
         if (!fn || typeof fn !== 'object' || !('functionName' in fn)) throw new FirmwareRuntimeError('attachInterrupt needs a named function.');
         this.interrupts.set(pin, { functionName: fn.functionName, mode: text(args[2]).toUpperCase() });
         this.event('interrupt', `${pin} attached to ${fn.functionName}`);
         return undefined;
       }
-      case 'detachInterrupt': this.interrupts.delete(pinName(args[0])); return undefined;
+      case 'detachInterrupt': this.interrupts.delete(this.normalizePin(args[0], 'interrupt')); return undefined;
       case 'map': {
         const [value, fromLow, fromHigh, toLow, toHigh] = args.map((arg) => numeric(arg));
         if (fromHigh === fromLow) return toLow;
@@ -680,8 +705,8 @@ export class FirmwareMachine {
       case 'abs': return Math.abs(numeric(args[0]));
       case 'sqrt': return Math.sqrt(Math.max(0, numeric(args[0])));
       case 'pow': return numeric(args[0]) ** numeric(args[1]);
-      case 'tone': this.event('audio', `tone ${pinName(args[0])} at ${numeric(args[1])} Hz`); return undefined;
-      case 'noTone': this.event('audio', `tone stopped on ${pinName(args[0])}`); return undefined;
+      case 'tone': this.event('audio', `tone ${this.normalizePin(args[0])} at ${numeric(args[1])} Hz`); return undefined;
+      case 'noTone': this.event('audio', `tone stopped on ${this.normalizePin(args[0])}`); return undefined;
       default: throw new FirmwareRuntimeError(`Unsupported function “${name}”. See the firmware capability list.`);
     }
   }
@@ -717,19 +742,23 @@ export class FirmwareMachine {
 
   private readAnalog(pin: string): number {
     const normalized = pin.toUpperCase();
+    const maximum = 2 ** this.profile.adcBits - 1;
     if (this.analogOverrides[normalized] !== undefined) return this.analogOverrides[normalized];
     const env = this.environment;
-    switch (normalized) {
-      case 'A0': return Math.round(Math.max(0, Math.min(100, env.distanceCm)) / 100 * 1023);
-      // A1 is the documented educational 0–125 °C channel. The example
-      // firmware converts the ADC count back to degrees with 125 / 1023.
-      case 'A1': return Math.round(Math.max(0, Math.min(125, env.temperatureC)) / 125 * 1023);
-      case 'A2': return Math.round(Math.max(0, Math.min(100, env.humidityPct)) / 100 * 1023);
-      case 'A3': return Math.round(Math.max(0, Math.min(1000, env.lightLux)) / 1000 * 1023);
-      case 'A4': return Math.round(Math.max(0, Math.min(1, env.loadKg)) * 1023);
-      case 'A5': return env.motion ? 1023 : 0;
-      default: return this.digital[normalized] ? 1023 : 0;
-    }
+    const channels: { pin: string; value: (state: EnvironmentalState) => number; fullScale: number }[] = [
+      { pin: this.profile.environmentalPins.distance, value: (state) => state.distanceCm, fullScale: 100 },
+      { pin: this.profile.environmentalPins.temperature, value: (state) => state.temperatureC, fullScale: 125 },
+      { pin: this.profile.environmentalPins.humidity, value: (state) => state.humidityPct, fullScale: 100 },
+      { pin: this.profile.environmentalPins.light, value: (state) => state.lightLux, fullScale: 1000 },
+      { pin: this.profile.environmentalPins.load, value: (state) => state.loadKg, fullScale: 1 },
+      { pin: this.profile.environmentalPins.motion, value: (state) => state.motion ? 1 : 0, fullScale: 1 },
+    ];
+    // Where a small ESP8266 profile deliberately shares A0, distance is the
+    // single demonstrated channel; the other aliases are not independent ADCs.
+    const channel = channels.find((candidate) => candidate.pin === normalized);
+    if (!channel) return 0;
+    const fraction = Math.max(0, Math.min(1, channel.value(env) / channel.fullScale));
+    return Math.round(fraction * maximum);
   }
 
   private setDigitalOutput(pin: string, value: number): void {
@@ -806,8 +835,8 @@ export class FirmwareMachine {
   }
 }
 
-export function runFirmwareSample(code: string, environment: EnvironmentalState = DEFAULT_ENVIRONMENT, loops = 1): FirmwareSnapshot {
-  const machine = new FirmwareMachine(code, environment);
+export function runFirmwareSample(code: string, environment: EnvironmentalState = DEFAULT_ENVIRONMENT, loops = 1, profile: BoardProfile = BOARD_PROFILES.uno): FirmwareSnapshot {
+  const machine = new FirmwareMachine(code, environment, profile);
   let snapshot = machine.runSetup();
   for (let index = 0; index < loops && !snapshot.error; index += 1) snapshot = machine.stepLoop();
   return snapshot;

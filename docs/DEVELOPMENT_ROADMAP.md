@@ -2,57 +2,64 @@
 
 ## Current checkpoint
 
-- Branch: `arena/a6221a08-electronicv1`
-- Baseline before this expansion: `f5afde0` (`Add interactive repair career workshop`)
-- Current work: professional virtual laboratory expansion, with the original workshop and Free bench preserved.
+- Branch: `arena/a6221a08-electronicv1`.
+- Current milestone: professional Virtual lab audit, Arduino rework, board-profile validation, component drills, documentation reconciliation, and portable-release verification.
+- The original Workshop, Free bench, saved-project format, and schema-1 full-lab backup are preserved.
 
-The first playable slice is deliberately limited to behavior that has been implemented and tested. The catalogue and roadmap are not a claim that all requested hardware is simulated.
+The catalogue is an audit of behavior, not a claim that every requested hardware item is simulated. Planned entries remain reference-only until their interactive behavior and tests exist.
 
-## Completed in this slice
+## Completed in this milestone
 
-- [x] Add a separate Virtual lab route while retaining Workshop as the default.
-- [x] Model exactly 830 and 400 breadboard holes, internal row nets, separate centre channels, and documented rail nets.
-- [x] Translate breadboard placements into the existing solver and support solver-backed meter measurements.
-- [x] Add parts placement, orientation swapping, zoom, keyboard hole navigation, probe placement, and versioned board import/export/local restore.
+- [x] Add the separate Virtual lab route while retaining Workshop as the default.
+- [x] Model exactly 830 and 400 breadboard holes, internal row nets, separate centre channels, and documented continuous educational rails.
+- [x] Translate breadboard placements into the existing solver and support solver-backed meter measurements, placement, orientation, probes, and versioned import/export.
 - [x] Add the guided dark-LED repair mission with evidence, replacement, failed verification while the fault remains, and passing verification after repair.
+- [x] Add the Arduino Uno rework mission with PH1/115-in-1 enforcement, isolation and safety interlocks, microscope/meter evidence, desoldering, tweezers placement, solder feed/temperature checks, and fresh solver verification.
 - [x] Add a restricted behavioral Arduino-like firmware interpreter, code editor, serial monitor, GPIO/analog/PWM/timers/interrupts, and Wire/SPI event traces.
+- [x] Add eight declared board profiles with board-specific GPIO/PWM/analog maps, ESP8266 aliases, ADC saturation, and unsupported-pin errors; no compiled AVR/ESP32 emulation is claimed.
 - [x] Add environmental controls and working DHT11-style and HC-SR04-style serial examples.
-- [x] Add the searchable 109-entry catalogue, 12-pathway coverage map, and repair-mission coverage checklist.
-- [x] Add analytical and browser tests and inspect desktop/mobile screenshots.
+- [x] Add selected component drills for peripherals, DC motor/driver behavior, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
+- [x] Verify eight educational logic-analyzer channels and thresholded CSV export; the 24 MHz hardware sample-rate claim remains unvalidated.
+- [x] Replace proportional current-limit voltage jumps with a bounded solver search and add numerical/browser regressions for a nonlinear LED load.
+- [x] Audit the searchable catalogue to **111 entries: 8 functional, 42 behavioral, 61 planned**, with verification metadata and an item-by-item generated checklist.
+- [x] Reconcile the professional lab, modeling, coverage, README, and Windows-release documentation with implemented behavior and limitations.
 
 ## Next systematic slices
 
-### 1. Complete the priority embedded/sensor loop
+### 1. Complete exact embedded and peripheral variants
 
-- Add controller-generated 16×2 I2C LCD, 1.3-inch OLED, and TM1637 displays with actual firmware-driven text/numbers.
-- Add HC-SR501 motion behavior, DS3231 time, barometric pressure, keypad, RFID, Micro SD, and load-cell/HX711 models with explicit educational limits.
-- Add board-specific pin maps and beginner exercises for Nano, Mega, Leonardo, Micro, ESP32, WeMos D1, and NodeMCU; do not reuse the Uno map as a hidden substitute.
-- Add genuine emulation only where a validated emulator and test corpus are available. Otherwise retain clear behavioral labels.
-- Add peripheral fault exercises and verify that external-service modules use simulated data only.
+- Confirm exact board revisions and manufacturer pinouts before promoting any behavioral profile to a hardware-accurate model.
+- Add barometric pressure, MG995 servo, 2WD/4WD chassis, sensor-kit groupings, and component-specific peripheral fault exercises.
+- Add exact L298N behavior only after a datasheet-backed model and tests exist; the current motor drill is generic.
+- Add genuine AVR/ESP32 emulation only with a validated emulator and test corpus. Otherwise retain explicit behavioral labels.
+- Keep RFID, SIM800L, Micro SD, RTC, displays, and load-cell models offline and clearly educational; do not imply RF, carrier, filesystem, or calibrated hardware behavior.
 
-### 2. Power electronics and diagnostics
+### 2. Expand power electronics and diagnostics
 
-- Model the 12 V/2 A adapter, buck converter, XL6009 boost converter, battery holders, TP4056, and isolated current-limited supply with voltage/current/efficiency/load/temperature behavior.
-- Add charging simplifications, fault injection, and diagnostics with analytical references.
-- Keep mains and damaged-battery operations simulated and clearly excluded from qualification.
+- Implement the 12 V/2 A adapter, battery holders, TP4056 charging, and exact converter variants only with datasheet references and analytical tests.
+- Add charging simplifications, fault injection, and diagnostics with explicit safety limits.
+- The existing bench supply has voltage/current limiting, but physical isolation, mains qualification, thermal behavior, and damaged-battery safety remain unimplemented.
+- Keep mains and damaged-battery operations simulated and excluded from qualification.
 
-### 3. Computer repair and networking
+### 3. Expand computer repair and networking
 
-- Add motherboard/CPU/cooler/RAM/SSD/PSU/case/cable/GPU assembly and disassembly with compatibility checks.
-- Add boot-state/POST feedback and simulated PSU testing.
+- Add individual motherboard/CPU/cooler/RAM/SSD/PSU/case/cable/GPU catalogue models and physical assembly/disassembly exercises.
+- Add executed boot-state simulation or clearly labelled simulated POST variants and simulated PSU testing; no BIOS execution or PSU qualification is currently claimed.
 - Add server/rack identification and accessories.
-- Add RJ45 crimping, punch-down, cable testing, wire mapping, switch/router port indicators, and fault exercises.
+- Add RJ45 crimping, punch-down, physical cable testing, switch/router port indicators, and fault exercises. The current RJ45 drill is a wire-map/continuity training model only.
 
 ### 4. Complete the tool and measurement cabinet
 
-- Implement meaningful interactions for the remaining screwdriver, clamp, rework, ESD, fume, microscope, and exact logic-analyzer variants.
+- Implement exact KADA 878D++ and 8586 hot-air/temperature workflows, including airflow and convection models, before marking either station behavioral.
+- Implement a standalone inspection-microscope instrument if required; the mission microscope is already behavioral but has no zoom/optical model.
+- Validate a real 24 MHz eight-channel analyzer acquisition model before claiming its hardware sample rate.
 - Add component-specific models only after datasheet references and analytical tests are available.
 - Preserve the existing oscilloscope, generator, multimeter, logic analyzer, LCR, counter, thermal, tester, and Bode workflows.
 
 ### 5. Complete academy and mission coverage
 
 - Turn each behavioral pathway into explanations, demonstrations, practical tasks, assessments, feedback, and persisted actual task completion.
-- Add the missing Arduino sensor, LCD, jumper, orientation, and PC startup missions with variants and evidence-led workflows.
+- Add the missing Arduino sensor, LCD, jumper, orientation, and full PC startup missions with variants and evidence-led workflows.
 - Never pass a mission while any required fault remains.
 
 ## Verification and release discipline
@@ -68,17 +75,18 @@ npm run release:windows
 unzip -t release/Electronics-Master-Lab-1.1.0-windows.zip
 ```
 
-The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. The `release:windows` command also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported.
+The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. `release:windows` also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported. The tracked offline-release spec builds the package and opens it from `file://` with browser networking disabled.
 
-Do not claim remote CI, physical Windows launcher execution, real-hardware validation, or manufacturer-specific accuracy without executing and recording those checks separately.
+Do not claim remote CI, physical Windows launcher execution, real-hardware validation, or manufacturer-specific accuracy without executing and recording those checks separately. Record the actual final test counts, package path, and ZIP integrity result in README.md only after they pass.
 
 ## Resume instructions
 
 If a tool-call limit interrupts this work:
 
-1. Stay on `arena/a6221a08-electronicv1`; do not create or switch branches and do not push unless explicitly requested.
+1. Stay on `arena/a6221a08-electronicv1`; do not create or switch branches. Push only the current branch if a push is explicitly requested.
 2. Run `git status --short` and inspect `docs/PROFESSIONAL_LAB_COVERAGE.md` for unfinished items.
-3. Preserve the existing Workshop, Free bench, solver, saved-project format, and schema-1 full-lab backup.
-4. Resume with the next unchecked slice above. Keep planned catalogue entries labelled **P** until their interactive behavior and tests exist.
-5. Re-run focused tests after edits, then the full unit/browser/build/package checks before committing completed work.
-6. The new board storage key is `eml:professional-breadboard-v1`; existing project and backup formats must remain compatible.
+3. Preserve all existing tracked and untracked work, including the Rework and drill files; commit only intended source, tests, and documentation.
+4. Preserve the Workshop, Free bench, solver, saved-project format, and schema-1 full-lab backup.
+5. Resume with the next unchecked slice above. Keep planned catalogue entries labelled **P** until their interactive behavior and tests exist.
+6. Re-run focused tests after edits, then the full unit/browser/build/package checks before committing completed work.
+7. Professional storage keys are `eml:professional-breadboard-v1`, `eml:professional-firmware-v1`, and `eml:professional-rework-v1`. Component-drill controls are local panel state. Existing project and backup formats must remain compatible.

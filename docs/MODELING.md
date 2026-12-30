@@ -4,7 +4,7 @@ Last reviewed: 2026-12-30. This document describes the educational models in
 `src/sim/`; it is not a manufacturer datasheet or a certification-grade SPICE
 reference.
 
-The professional breadboard, isolated LED forward test, and behavioral firmware models are documented separately in [PROFESSIONAL_LAB.md](PROFESSIONAL_LAB.md). Their educational mappings and limitations are not manufacturer-specific sensor, AVR, ESP32, or calibrated-instrument models.
+The professional breadboard, isolated LED forward test, Arduino rework mission, behavioral firmware/profile models, and component drills are documented separately in [PROFESSIONAL_LAB.md](PROFESSIONAL_LAB.md). Their educational mappings and limitations are not manufacturer-specific sensor, AVR, ESP32, or calibrated-instrument models.
 
 ## Numerical validation contract
 
@@ -54,8 +54,9 @@ ideal/no slew limiting. The limit is applied only in transient mode, after the
 rail clamp, and the previous output is carried between solved timesteps. The
 regression in `src/sim/opamp-slew.test.ts` checks a `10 V/s` ramp against
 `ΔV = SR·Δt` and verifies that DC and the default ideal model are unchanged.
-There is still no large-signal distortion model, output-current limit, or
-vendor compensation network.
+There is still no large-signal distortion model, op-amp output-current limit,
+or vendor compensation network. The separate ideal DC-source current-limiting
+model is described below; it does not add an op-amp output-stage limit.
 
 ### Small-signal AC pole
 
@@ -181,9 +182,84 @@ adjacent sample slopes and intervals; it is not a calibrated uncertainty,
 statistical confidence interval, or solver-error bound. Trigger status explicitly
 reports when no crossing is found in the acquisition window.
 
+## Professional, firmware, and peripheral models
+
+The professional models reuse the same solver where a circuit reading is
+claimed. They do not become vendor-specific models merely because a catalogue
+label names a part.
+
+### Board and ADC model
+
+`src/lab/boards.ts` declares eight behavioral profiles: Uno, Nano, Mega 2560,
+Leonardo, Micro, ESP32 development board, WeMos D1, and NodeMCU V3. GPIO, PWM,
+analog aliases, interrupt pins, and raw ESP8266 GPIO aliases are normalized by
+the firmware interpreter. ADC input overrides are clamped to
+`0 … 2^adcBits − 1`; unsupported pins produce an error instead of silently
+using the Uno map. The exact board revision and physical header map must still
+be confirmed. ESP32 A0–A7 are behavioral aliases, Leonardo/Micro shared
+analog/digital pins are not independent headers, and WeMos/NodeMCU A0 is one
+shared analog input.
+
+Environmental firmware channels use clamped linear mappings to the declared
+ADC maximum. For example, distance uses `distanceCm / 100`, temperature uses
+`temperatureC / 125` after clamping, and humidity uses `humidityPct / 100`.
+The firmware examples convert those counts back to educational engineering
+units. They are not calibrated HC-SR04, DHT11, pressure, light, or load-cell
+measurements. Pressure is planned catalogue information with no active input.
+Wire/SPI and tone calls are event traces only.
+
+### Rework and measurement evidence
+
+The Arduino mission translates its breadboard placements into the existing MNA
+circuit. J2 continuity and source current come from a fresh solve; an open
+circuit is presented as OL when resistance exceeds the documented open
+threshold. Completion also requires the declared tool, diagnosis, replacement,
+solder, sensor, and safety states. The mission does not model physical solder
+flow, heat transfer, ESD, optical inspection, or AVR execution.
+
+### Component drill equations
+
+The drills explicitly use educational equations where no circuit solve is
+needed:
+
+- load-cell/HX711-style output: `V = 5 × loadKg` for `0 ≤ loadKg ≤ 1`;
+- DC motor: a series resistance/back-EMF model solved by the shared DC solver,
+  with driver enable and PWM-scaled output voltage (`voltage × pwm / 255`);
+  no torque or mechanical dynamics;
+- MB102-style output: requested 3.3/5 V output when input headroom is sufficient,
+  with an educational 0.7 V dropout and load current `Vout / loadResistance`;
+- buck: `Vout = duty × Vin`, `Iout = Vout / Rload`, and
+  `Iin = Vout × Iout / (Vin × efficiency)`;
+- boost: `Vout = min(24, Vin × efficiency / (1 − duty))` for the declared
+  duty range, with the same efficiency-based input-current balance; no
+  switching ripple or regulation loop;
+- RTC, keypad position, display text, SD filenames, RFID/SIM800L readouts, PC
+  compatibility, and RJ45 wire state are deterministic local training models.
+  RFID and cellular results are offline labels, not RF or external-service data.
+
+The logic analyzer thresholds available transient signals at a user-selected
+voltage and exports the resulting bits as CSV. Eight selectors are educational
+UI channels, not a validated 24 MHz hardware acquisition rate.
+
+### DC-source current limiting
+
+A DC source with `currentLimit > 0` is solved initially at its requested voltage.
+If its absolute branch current exceeds the limit, the solver searches between
+zero volts and the requested voltage for a safe source voltage. Sixteen
+bisection iterations are used for each limiting source, followed by a fresh
+DC/netlist solve; the limited netlist is also used for transient and AC
+analysis. The regression uses a 5 V source, 330 Ω resistor, and LED with a
+1 mA limit and checks both the current and a non-collapsed output voltage.
+
+This is an idealized educational source constraint, not a physical current
+regulator, certified isolation, or mains-safety model. Multiple-source and
+non-monotonic circuits can require additional design validation; a warning is
+reported when limiting engages.
+
 ## Explicitly unsupported claims
 
-- Vendor-exact semiconductor or integrated-circuit behavior.
+- Vendor-exact semiconductor, integrated-circuit, board-pinout, or peripheral
+  behavior.
 - Op-amp transient bandwidth or output-current limiting, large-signal
   distortion from the AC pole, or vendor compensation. The optional slew-rate
   limit is explicitly behavioral and is not a vendor large-signal model.
