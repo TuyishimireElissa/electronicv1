@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeComponent } from './library';
-import { cursorMeasurement, measureImpedance, waveformMetrics } from './measurements';
+import { cursorMeasurement, measureImpedance, waveformCsv, waveformMetrics } from './measurements';
 import type { Circuit, CircuitComponent, Wire } from './types';
 
 const component = (id: string, type: CircuitComponent['type'], params: Record<string, string | number | boolean> = {}) => makeComponent(type, id, id, 0, 0, params);
@@ -42,6 +42,13 @@ describe('numerical measurement references', () => {
     expect(metrics.rms).toBeCloseTo(Math.SQRT1_2, 3);
     expect(metrics.frequency).toBeCloseTo(1000, 1);
     expect(metrics.peakToPeak).toBeCloseTo(2, 2);
+  });
+
+  it('formats waveform exports with time and aligned channel samples', () => {
+    expect(waveformCsv([0, 0.001], [
+      { name: 'CH A', values: [1, 2] },
+      { name: 'CH B', values: [3, 4] },
+    ])).toBe('time_s,CH A,CH B\n0,1,3\n0.001,2,4');
   });
 
   it('interpolates cursor voltage and reciprocal time', () => {

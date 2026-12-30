@@ -35,6 +35,7 @@ npm run preview    # Serve the production build on 0.0.0.0
 - [x] Schematic editor with component placement, terminal wiring, selection, value editing, undo/redo, and a breadboard preview.
 - [x] Ten instrument views: multimeter, oscilloscope with triggering/cursors, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal estimate, component tester, and complex-AC Bode plots.
 - [x] Frequency-counter gate acquisition using a fresh transient run and interpolated rising crossings.
+- [x] Numerical waveform CSV formatting and browser-verified oscilloscope CSV/SVG and Bode CSV downloads.
 - [x] Keyboard-operable instrument tabs with roving focus and ARIA tab relationships.
 - [x] Local project library containing 27 reusable projects plus the opening bench.
 - [x] Academy containing 33 lessons with demonstrations, experiments, measurement tasks, quizzes, assessments, and a timed challenge.
@@ -45,7 +46,7 @@ npm run preview    # Serve the production build on 0.0.0.0
 ### Next milestone: deeper validation and deployment hardening
 
 - [ ] Extend analytical references to more switching/loaded-digital circuits and additional catalog transient/AC projects.
-- [ ] Expand browser coverage for instrument CSV/SVG export workflows and more repair scenarios.
+- [ ] Expand browser coverage for additional repair scenarios and accessibility interactions.
 - [ ] Review dependency advisories and perform a broader visual/accessibility audit before public deployment.
 - [ ] Add vendor data and regression references before treating semiconductor results as design-grade.
 
@@ -86,10 +87,10 @@ src/
 
 Last verified on **2026-12-30**:
 
-- `npm test -- --reporter=dot`: **13 test files, 107 tests passed**.
+- `npm test -- --reporter=dot`: **13 test files, 108 tests passed**.
 - `npm run typecheck`: **passed**.
 - Production `npm run build`: **passed**.
-- Sandbox Playwright smoke workflow: **18 checks passed, no browser console errors or uncaught exceptions**, including Bode sweep, randomized repair/diagnosis controls, and Studio/reload persistence. The ignored `.arena/browser-smoke.mjs` workflow uses the sandbox’s temporary Playwright/Chromium installation and is not an application runtime dependency.
+- Sandbox Playwright smoke workflow: **20 checks passed, no browser console errors or uncaught exceptions**, including Bode sweep, instrument exports, randomized repair/diagnosis controls, and Studio/reload persistence. The ignored `.arena/browser-smoke.mjs` workflow uses the sandbox’s temporary Playwright/Chromium installation and is not an application runtime dependency.
 
 ## Resume from this checkout
 
