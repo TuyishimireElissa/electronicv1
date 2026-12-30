@@ -22,25 +22,56 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Windows and local release
+## Portable Windows release (version 1.1.0)
 
-The application is a static browser build, not a native Windows executable. On Windows with Node 20 installed, use the same commands in PowerShell or Command Prompt:
+Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
+
+From the repository root, with Node 20 installed, run in PowerShell or Command Prompt:
 
 ```powershell
 npm ci
-npm run typecheck
-npm test -- --reporter=dot
-npm run build
-npm run preview
+npm run release:windows
 ```
 
-`dist/` can then be served by any static web server. The GitHub Actions workflow includes a `windows-latest` verification job for the locked install, typecheck, unit tests, production build, Chromium installation, and serial browser workflows. That remote job is configured but has not been executed in this checkout; do not treat it as a remote release certification.
+`release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
-Browser storage is local to the browser profile. It does not synchronize between Windows devices, browsers, or profiles. Export important projects before clearing site data.
+```text
+release/Electronics-Master-Lab-1.1.0-windows.zip
+release/Electronics-Master-Lab-1.1.0-windows/
+  index.html                 # self-contained JS + CSS; open directly
+  START-WINDOWS.cmd          # double-click browser launcher
+  START-WINDOWS.ps1          # alternate PowerShell launcher
+  README.txt                 # package-specific startup notes
+  version.json               # app version and offline-release metadata
+```
+
+To start the lab, extract the **complete ZIP folder** to a writable location, then double-click `START-WINDOWS.cmd`. The default browser opens `index.html`. If the launcher does not open, open `index.html` directly from that folder. The PowerShell alternative is `.\START-WINDOWS.ps1` when PowerShell script execution is permitted. No local web server is required.
+
+The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.1.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
+
+### Offline and data checks
+
+For a normal Playwright installation, the tracked offline test builds the package automatically and opens the exact packaged HTML with the browser context offline:
+
+```powershell
+npm run test:browser -- tests/browser/offline-release.spec.ts
+```
+
+It verifies startup, project save/reload, full-lab backup export, and restore with the page loaded from `file://` and browser networking disabled (the test runner may still start its development server for the other specs). The sandbox-only command used for this checkout was:
+
+```bash
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- tests/browser/offline-release.spec.ts
+```
+
+That override is not a tracked dependency or a CI requirement. Standard local and CI runs use Playwright's own Chromium installation.
+
+Browser storage is local to the browser profile and can depend on the browser and file location. It does not synchronize between devices, browsers, or profiles. In **Settings → Full-lab backup**, export a versioned JSON backup before moving the folder, clearing site data, or upgrading. **Choose backup to restore** validates the entire file and asks for confirmation before replacing the local lab. Individual project import/export remains available in Circuit Studio.
+
+`dist/` can still be served by any static web server for development or hosted use; it is not the required Windows startup path.
 
 ## Reproducible browser tests and CI
 
-The tracked suite uses the standard `@playwright/test` dependency and configuration in `playwright.config.ts`. It runs one worker, starts Vite on port 5173, retains failure traces, and does not depend on ignored `.arena` scripts or a sandbox-specific Chromium package.
+The tracked suite uses the standard `@playwright/test` dependency and configuration in `playwright.config.ts`. It runs one worker, starts Vite on port 5173, retains failure traces, and does not depend on ignored `.arena` scripts or a sandbox-specific Chromium package. The `pretest:browser` and `pretest:browser:ui` hooks build the portable package before the specs, so the offline spec works from a fresh checkout.
 
 For a normal local installation:
 
@@ -51,7 +82,7 @@ npm run test:browser
 npm run test:browser:ui
 ```
 
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` is an optional override for a preinstalled local Chromium binary; it is not needed by CI. The Ubuntu workflow installs Chromium and system libraries with `npx playwright install --with-deps chromium`. The Windows workflow uses `npx playwright install chromium`.
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` is an optional override for a preinstalled local Chromium binary; it is not needed by CI. The Ubuntu workflow installs Chromium and system libraries with `npx playwright install --with-deps chromium`. The Windows workflow uses `npx playwright install chromium`. Both workflows include a portable-package step, but remote CI has not been executed in this checkout; configured jobs are not remote release certification. Actual Windows execution has also not been performed here.
 
 Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to execute Playwright specs. Run browser workflows separately and serially; parallel Chromium workflows can exhaust sandbox resources.
 
@@ -63,22 +94,29 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] Analytical RC charge/discharge, RL transient, low-pass/high-pass AC, op-amp, loaded logic/relay switching, NPN, timer, and catalog transient/AC reference tests.
 - [x] Numerical R/L/C impedance, normalized phase, waveform RMS/frequency, cursor interpolation, and Bode cutoff interpolation references.
 - [x] Documented semiconductor and temperature models: simplified junction/BJT temperature scaling, BJT Early effect, MOSFET channel-length modulation, thermistor beta equation, and linear sensor calibration. See [the modeling reference](docs/MODELING.md).
-- [x] Optional single-pole op-amp small-signal AC bandwidth, checked against an independent closed-loop transfer function. Transient slew rate and output-current limits remain unimplemented.
+- [x] Optional single-pole op-amp small-signal AC bandwidth, checked against an independent closed-loop transfer function, plus optional transient slew-rate limiting with DC/default-model regressions. Output-current limits and vendor compensation remain unimplemented.
 - [x] Numerical error reports for Academy experiments: absolute error, relative/percentage error where meaningful, and tolerance status.
 - [x] Component tolerance ranges, divider-corner estimates, and explicitly educational meter uncertainty (expanded uncertainty, k=2).
-- [x] Schematic editor with component placement, terminal wiring, selection, value editing, undo/redo, keyboard controls, and a breadboard preview.
-- [x] Ten instrument views: multimeter, oscilloscope with triggering/cursors, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal estimate, component tester, and complex-AC Bode plots.
+- [x] Schematic editor with consistent snap-enabled placement/duplication, terminal wiring, selectable/deleteable wires, Shift-click/Shift+Enter multi-selection and multi-delete, reusable named subcircuits with expanded editable instances, value editing, undo/redo, keyboard controls, and a breadboard preview.
+- [x] Ten instrument views: multimeter, oscilloscope with interpolated triggering/cursors and a labeled finite-timestep sampling guide, function generator, bench power, logic analyzer, LCR meter, frequency counter, thermal estimate, component tester, and complex-AC Bode plots.
 - [x] Frequency-counter gate acquisition using a fresh transient run and interpolated rising crossings.
 - [x] Numerical waveform CSV formatting and browser-verified oscilloscope CSV/SVG and Bode CSV downloads.
 - [x] Periodic intermittent-switch transient modeling with phase/duty controls, true-RMS repair verification, replacement cleanup, and legacy-board compatibility.
 - [x] Repair diagnosis with faulty-board and fresh known-good probe comparisons, non-revealing hints, a deterministic hypothesis rubric, joint reflow, component removal/replacement, and independent verification.
 - [x] Seventeen repair missions with hidden faults, diagnostic test points, joint reflow, component removal/replacement, independent verification, multiple independent multi-fault boards, randomized fault variants, and intermittent-contact missions.
-- [x] Academy containing 36 lessons with demonstrations and solver-backed experiments for biasing, amplifiers, frequency response, digital timing/delay, tolerance, uncertainty, temperature, and systematic diagnosis.
+- [x] Academy containing 36 lessons with demonstrations and solver-backed experiments for biasing, amplifiers, frequency response, digital timing/delay, tolerance, uncertainty, temperature, and systematic diagnosis, plus a five-task practical final assessment graded against fresh simulations.
 - [x] Eight complete learning pathways covering every lesson exactly once: DC/measurement, passives/transients, diodes/semiconductors, analog/amplifiers, signals/filters, digital/timing, sensors/temperature, and repair/diagnosis. Pathway progress and next-lesson actions are saved with lesson progress.
 - [x] A 28-project local library plus the opening bench, with structural checks and finite transient/AC sweeps for every dynamic catalog project.
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
-- [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission.
-- [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification.
+- [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
+- [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.1.0
+
+- Added a self-contained offline HTML package, ZIP writer, Windows `.cmd`/PowerShell launchers, and version metadata. Runtime startup needs no Node or development tools.
+- Added versioned full-lab backup export/restore in Settings, including projects, current circuit, profile, settings, and progress. Schema 1 accepts older app-release backups and rejects newer/unsupported schemas before data is replaced.
+- Added practical simulation-backed final assessment, solver-derived timed-challenge grading, consistent editor snapping, selectable wires, multi-selection/multi-delete, reusable named subcircuits with unique expanded instances, and clearer duplication placement.
+- Added oscilloscope trigger status and an explicitly numerical sampling guide; added optional op-amp transient slew-rate limiting while preserving ideal defaults and AC behavior.
 
 ## Remaining roadmap
 
@@ -97,17 +135,19 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 
 ## Using the workbench
 
-- **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. Keyboard users can place parts with Enter, move a focused component with arrow keys (Shift for fine movement), activate terminals with Enter/Space, and press Escape to cancel a pending wire or probe. A switch with `period = 0` is manual; a positive period in seconds enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
-- **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering and interpolated cursors; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets. Readings come from the solver or from copied-circuit test measurements, not predefined display values.
+- **Circuit studio:** drag parts from the parts bin, select one terminal and then another to draw a wire, and select a component to edit its parameters. Placement, dragging, keyboard movement, and duplication honor the snap setting; select a wire and press Delete to remove it. Shift-click or Shift+Enter selects multiple parts and Delete removes the selection and its wires. In **Reusable circuits**, select at least two parts, enter a name, and choose **Save selection as subcircuit**; **Insert** creates an independent flat instance with fresh component/terminal/wire IDs and a labeled group outline. Instances remain editable and can be connected to external parts through their terminals; nested live-linked hierarchy is not claimed. Keyboard users can place parts with Enter, move a focused component with arrow keys (Shift for fine movement), activate terminals with Enter/Space, and press Escape to cancel a pending wire or probe. A switch with `period = 0` is manual; a positive period in seconds enables transient contact switching with duty cycle and phase controls. Use **Run** to solve. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z provide undo and redo.
+- **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering with explicit no-crossing feedback, interpolated cursors, and an optional conservative sampling guide labeled as numerical interpolation guidance rather than calibrated uncertainty; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets. Readings come from the solver or from copied-circuit test measurements, not predefined display values.
 - **Repair missions:** start with A/B measurements, compare them with fresh known-good reference readings, optionally open the non-revealing diagnostic hint, score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles.
-- **Academy and pathways:** choose one of eight pathway cards to open its next incomplete lesson. Load a demonstration, choose **Run experiment**, and inspect the solver-backed value, numerical error report, analysis details, and model note. Enter a reading to check it against that fresh simulation; the documented calculation target is shown separately and is never presented as a simulated measurement. Completion, assessment scores, and pathway progress are saved locally.
-- **Settings:** preferences and learner data remain in this browser. **Show welcome guide** replays onboarding. **Reset local data** permanently removes saved local projects and progress; export important circuits first.
+- **Academy and pathways:** choose one of eight pathway cards to open its next incomplete lesson. Load a demonstration, choose **Run experiment**, and inspect the solver-backed value, numerical error report, analysis details, and model note. Enter a reading to check it against that fresh simulation; the documented calculation target is shown separately and is never presented as a simulated measurement. **Practical assessment** runs five fresh experiments and grades numerical answers with per-task error/model feedback; the original quiz **Skill check** remains available. Completion, assessment scores, and pathway progress are saved locally. Free laboratory mode remains available from the main navigation.
+- **Settings:** preferences and learner data remain in this browser. **Show welcome guide** replays onboarding. **Full-lab backup** exports/restores the complete local workbench after validation and confirmation. **Reset local data** permanently removes saved local projects and progress; export a backup first.
 
 ## Persistence and data
 
 The current circuit is written immediately to `localStorage` so a quick reload does not restore an older circuit. The active mission, including randomized fault metadata, is retained in session storage so Studio navigation and reloads do not change which faults are being verified; loading another project explicitly ends the repair session. Saved projects use IndexedDB, with a local-storage fallback where available. Preferences, profile, lesson progress, diagnosis scores, verification status, and assessments use namespaced local-storage keys.
 
-Project import/export and instrument CSV/SVG downloads are browser-local features. Clearing site data or using a different browser/profile does not carry this workbench’s saved data across devices.
+Full-lab backups use format `electronics-master-lab-full-backup`, schema `1`, and include saved projects, the current circuit and project reference, profile, settings, and progress. Reusable-circuit definitions and group metadata travel with the circuit JSON. Restore validates every project, circuit, and reusable-circuit section before replacing existing data. An older app-release version with the same schema can be restored; when that legacy release predates profile/settings/progress, omitted sections receive documented defaults. A malformed current backup, a newer schema, or an unknown older schema is rejected with an upgrade/compatibility message rather than partially loaded.
+
+Project import/export, full-lab backup, and instrument CSV/SVG downloads are browser-local features. Clearing site data or using a different browser/profile does not carry this workbench’s saved data across devices.
 
 ## Project layout
 
@@ -117,7 +157,8 @@ src/
   data/             Projects, lessons, eight pathways, missions, and catalog tests
   pages/            Workshop, studio, library, academy, repair, instruments, and progress
   sim/              Circuit utilities, MNA/AC/transient solver, models, experiments, and repair logic
-  state/            Lab state, routing, persistence, and shared context
+  state/            Lab state, routing, persistence, versioned full-lab backup, and shared context
+scripts/            Dependency-free portable Windows package builder
 docs/MODELING.md    Equations, numerical references, sources, and modeling boundaries
 tests/browser/      Tracked serial Playwright workflows
 .github/workflows/  Ubuntu and Windows verification
@@ -128,10 +169,11 @@ src/styles.css      Application theme, responsive layout, canvas, and instrument
 
 Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
 
-- `npm test -- --reporter=dot`: **20 test files, 202 tests passed**.
+- `npm test -- --reporter=dot`: **26 test files, 221 tests passed**.
 - `npm run typecheck`: **passed**.
 - `npm run build`: **passed** (Vite production bundle).
-- `npm run test:browser`: **17 serial Playwright tests passed**. Coverage includes editor/instruments, Academy and pathways, onboarding, persistence, repair, and responsive navigation. No browser console errors or uncaught exceptions were reported by the specs.
+- `npm run release:windows`: **passed**; the five-file ZIP passed `unzip -t`, and the packaged HTML is self-contained.
+- `npm run test:browser`: **24 serial Playwright tests passed**. Coverage includes editor/instruments, reusable subcircuits, Academy/pathways and practical assessment, onboarding, persistence and full-lab backup/restore, repair, responsive navigation, and offline `file://` startup/save/restore with networking disabled. No browser console errors or uncaught exceptions were reported by the specs.
 - The GitHub Actions Ubuntu and Windows jobs are tracked, but **remote CI has not been run** from this checkout.
 
 For the sandbox-only local Chromium binary used during development, the command was:
@@ -185,7 +227,7 @@ This is an educational simulator, not a certification-grade SPICE engine. The co
 
 - Nonlinear devices use simplified junction, forward-active, square-law, and piecewise models; vendor parasitics, charge storage, reverse junction behavior, and exact manufacturer parameters are not represented.
 - BJT beta is fixed with temperature. The simplified saturation-current law and thermal voltage are educational approximations, not a vendor transistor model.
-- Op-amps include offset, input bias, rail headroom, saturation, and an optional single-pole small-signal AC bandwidth. The pole does **not** add transient bandwidth or slew-rate behavior; output-current limits and large-signal distortion are not modeled.
+- Op-amps include offset, input bias, rail headroom, saturation, an optional single-pole small-signal AC bandwidth, and an optional behavioral transient slew-rate limit. The AC pole does **not** add transient bandwidth; slew limiting is not a vendor large-signal model. Output-current limits, vendor compensation, and large-signal distortion are not modeled.
 - AC analysis linearizes the solved DC operating point. Bode magnitude/phase results do not predict large-signal distortion, thermal drift, or switching behavior. Cutoff interpolation is used only when adjacent samples bracket −3 dB; otherwise the readout is explicitly a nearest-point hint.
 - LCR measurements use a copied circuit with independent source branches removed and a 1 V AC test source. Equivalent L/C values are single-frequency educational estimates, not a full impedance-analyzer or parasitic model.
 - Logic gates retain instantaneous ideal combinational behavior in DC and small-signal AC. Their optional `delay` parameter is a sampled, zero-order-held transient approximation quantized by the transient timestep; the default is zero. It is not a vendor propagation-delay model and does not include setup/hold, metastability, or analog rise-time effects.

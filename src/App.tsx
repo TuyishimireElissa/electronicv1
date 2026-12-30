@@ -11,9 +11,10 @@ import { Academy } from './pages/Academy';
 import { Library } from './pages/Library';
 import { Progress } from './pages/Progress';
 import { Settings } from './pages/Settings';
+import { removeComponents } from './sim/subcircuits';
 
 export function App() {
-  const { route, circuit, selectedId, selectComponent, updateCircuit, undo, redo, runSimulation, pauseSimulation, paused, navigate, setInstrumentTab, settings } = useLab();
+  const { route, circuit, selectedId, selectedIds, selectComponent, updateCircuit, undo, redo, runSimulation, pauseSimulation, paused, navigate, setInstrumentTab, settings } = useLab();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -21,8 +22,9 @@ export function App() {
       if (target?.matches('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"]')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; }
-      if (event.key === 'Delete' && selectedId) {
-        updateCircuit((current) => ({ ...current, components: current.components.filter((component) => component.id !== selectedId), wires: current.wires.filter((wire) => wire.from.componentId !== selectedId && wire.to.componentId !== selectedId) }));
+      if (event.key === 'Delete' && (selectedId || selectedIds.length)) {
+        const ids = new Set(selectedIds.length ? selectedIds : selectedId ? [selectedId] : []);
+        updateCircuit((current) => removeComponents(current, ids));
         selectComponent(null); return;
       }
       if (event.key.toLowerCase() === 'r') { event.preventDefault(); runSimulation(); }
@@ -34,7 +36,7 @@ export function App() {
     };
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
-  }, [selectedId, updateCircuit, selectComponent, undo, redo, runSimulation, pauseSimulation, paused, navigate, setInstrumentTab]);
+  }, [selectedId, selectedIds, updateCircuit, selectComponent, undo, redo, runSimulation, pauseSimulation, paused, navigate, setInstrumentTab]);
   return <div className={`app theme-${settings.theme} ${settings.reducedMotion ? 'reduced-motion' : ''}`}>
     <TopBar />
     <div className="route-content">{route === 'workshop' && <Workshop />}{route === 'studio' && <Studio />}{route === 'instruments' && <Instruments />}{route === 'repairs' && <RepairWorkshop />}{route === 'academy' && <Academy />}{route === 'library' && <Library />}{route === 'progress' && <Progress />}{route === 'settings' && <Settings />}</div>

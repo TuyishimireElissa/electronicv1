@@ -1,22 +1,23 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useLab } from '../state/LabContext';
-import { createEmptyCircuit } from '../sim/circuit';
+import { createEmptyCircuit, snapCoordinate } from '../sim/circuit';
 import { makeComponent, nextRefdes } from '../sim/library';
 import type { ComponentType } from '../sim/types';
 import { ComponentPalette } from './ComponentPalette';
 import { CircuitCanvas } from './CircuitCanvas';
 import { Inspector } from './Inspector';
+import { SubcircuitManager } from './SubcircuitManager';
 import { Icon } from './Icon';
 import { Button, IconButton } from './ui';
 
 export function CircuitEditor({ compact = false, showInspector = true }: { compact?: boolean; showInspector?: boolean }) {
-  const { circuit, updateCircuit, replaceCircuit, selectedId, selectComponent, viewMode, setViewMode, undo, redo, canUndo, canRedo, runSimulation, pauseSimulation, resetSimulation, simulating, paused, saveCurrentProject, exportCurrentProject, importProjectText, notify } = useLab();
+  const { circuit, updateCircuit, replaceCircuit, selectedId, selectComponent, viewMode, setViewMode, undo, redo, canUndo, canRedo, runSimulation, pauseSimulation, resetSimulation, simulating, paused, saveCurrentProject, exportCurrentProject, importProjectText, notify, settings } = useLab();
   const fileRef = useRef<HTMLInputElement>(null);
   const [nameEditing, setNameEditing] = useState(false);
   const addComponent = (type: ComponentType, x?: number, y?: number) => {
     const index = circuit.components.length;
     const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-    const component = makeComponent(type, id, nextRefdes(circuit.components, type), x ?? 180 + (index % 4) * 160, y ?? 150 + Math.floor(index / 4) * 130);
+    const component = makeComponent(type, id, nextRefdes(circuit.components, type), snapCoordinate(x ?? 180 + (index % 4) * 160, settings.snap), snapCoordinate(y ?? 150 + Math.floor(index / 4) * 130, settings.snap));
     updateCircuit((current) => ({ ...current, components: [...current.components, component] }));
     selectComponent(id);
     notify(`${component.refdes} placed. Click terminals to connect it.`, 'info');
@@ -40,5 +41,6 @@ export function CircuitEditor({ compact = false, showInspector = true }: { compa
       </div>
     </div>
     <div className={`editor-workspace ${showInspector ? '' : 'no-inspector'}`}><ComponentPalette onAdd={(type) => addComponent(type)} /><CircuitCanvas onAddComponent={addComponent} compact={compact} />{showInspector && <Inspector />}</div>
+    {!compact && <SubcircuitManager />}
   </div>;
 }

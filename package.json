@@ -1,13 +1,16 @@
 {
   "name": "electronics-master-lab",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "A local-first interactive electronics laboratory and repair simulator",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
+    "release:windows": "npm run build && node scripts/package-windows.mjs",
+    "pretest:browser": "npm run release:windows",
+    "pretest:browser:ui": "npm run release:windows",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

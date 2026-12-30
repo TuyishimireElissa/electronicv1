@@ -11,12 +11,17 @@ declared experimental targets. `numericalError` in `src/sim/validation.ts`
 reports absolute error, relative error when the target is nonzero, percentage
 error, and whether the declared absolute tolerance was met. Academy displays
 that report next to a freshly simulated reading. A documented target is never
-used as a substitute for the solver result.
+used as a substitute for the solver result. The practical final assessment
+runs the same experiments again at submission: an answer is compared with the
+actual simulated value, while `passed` separately checks that the simulation
+agrees with its documented reference. Unsupported or invalid experiments are
+reported and are not scored. The timed divider challenge likewise derives its
+target from a fresh divider simulation.
 
 Run the focused checks with:
 
 ```bash
-npm test -- --reporter=dot src/sim/devices.test.ts src/sim/thermal.test.ts src/sim/opamp-bandwidth.test.ts src/sim/experiments.test.ts
+npm test -- --reporter=dot src/sim/devices.test.ts src/sim/thermal.test.ts src/sim/opamp-bandwidth.test.ts src/sim/opamp-slew.test.ts src/sim/intermittent.test.ts src/sim/experiments.test.ts
 ```
 
 The full unit suite and production build are also run by CI. Browser workflows
@@ -33,9 +38,22 @@ input offset, input bias current, supply-rail headroom, and output saturation:
 Vout = clamp(A0 × (V+ − V− + Voffset), V− + headroom, V+ − headroom)
 ```
 
-The DC/transient equation is deliberately unchanged by the optional AC pole.
-There is no transient slew-rate limit, large-signal distortion model, output
-current limit, or vendor compensation network.
+The DC operating point and small-signal AC response are deliberately unchanged
+by the optional AC pole. Transient analysis can additionally limit the output
+change from the preceding solved sample:
+
+```text
+desired = clamp(A0 × (V+ − V− + Voffset), V− + headroom, V+ − headroom)
+Vout(t) = previousVout + clamp(desired − previousVout, −SR·Δt, +SR·Δt)
+```
+
+`SR` is the op-amp `slewRate` parameter in V/s; its default is zero, meaning
+ideal/no slew limiting. The limit is applied only in transient mode, after the
+rail clamp, and the previous output is carried between solved timesteps. The
+regression in `src/sim/opamp-slew.test.ts` checks a `10 V/s` ramp against
+`ΔV = SR·Δt` and verifies that DC and the default ideal model are unchanged.
+There is still no large-signal distortion model, output-current limit, or
+vendor compensation network.
 
 ### Small-signal AC pole
 
@@ -58,12 +76,15 @@ H(f) = A(f) / (1 + β A(f))
 and 1 MHz for `A0 = 100000`, `fc = 10 Hz`, and `β = 0.1`. It requires relative
 magnitude error below `1e-6` and phase error below `0.001°`. A second test
 checks that zero bandwidth preserves the old flat response and that changing
-the AC pole does not change transient output samples.
+the AC pole does not change transient output samples when the independent
+transient slew-rate setting is unchanged.
 
 AC analysis linearizes around the solved DC operating point. A saturated
 op-amp has no small-signal output response in this model until its input
 crosses back out of saturation. These results do not predict large-signal
-bandwidth, slew rate, thermal drift, or switching behavior.
+bandwidth, thermal drift, or switching behavior. The separately declared
+transient slew-rate limit is a behavioral approximation, not a vendor
+large-signal compensation model.
 
 Reference for the single-pole/gain-bandwidth formulation:
 [Georgia Tech ECE 3050 op-amp notes](https://leachlegacy.ece.gatech.edu/ece3050/notes/OpAmps/opampbw.pdf).
@@ -152,18 +173,23 @@ authoritative physical diagnosis.
 Instrument readings are simulation-sourced. Current and resistance/diode
 modes create test connections only in copied circuits. AC-coupled meter RMS,
 transient waveform metrics, LCR equivalent values, and Bode responses retain
-their stated numerical and modeling limitations.
+their stated numerical and modeling limitations. The oscilloscope's optional
+sampling band is a conservative finite-timestep interpolation guide based on
+adjacent sample slopes and intervals; it is not a calibrated uncertainty,
+statistical confidence interval, or solver-error bound. Trigger status explicitly
+reports when no crossing is found in the acquisition window.
 
 ## Explicitly unsupported claims
 
 - Vendor-exact semiconductor or integrated-circuit behavior.
-- Op-amp transient bandwidth, slew-rate limiting, output-current limiting, or
-  large-signal distortion from the AC pole.
+- Op-amp transient bandwidth or output-current limiting, large-signal
+  distortion from the AC pole, or vendor compensation. The optional slew-rate
+  limit is explicitly behavioral and is not a vendor large-signal model.
 - Temperature-dependent beta, MOSFET mobility/temperature behavior, body
   diodes, or physical thermal transients.
 - A native Windows executable, cloud synchronization, or physical-hardware
-  validation. The local Windows path is the static browser build documented in
-  the README.
+  validation. The local Windows path is the portable static browser package
+  documented in the README, not a native installer.
 
 Always treat results as learning aids rather than hardware design or safety
 validation.

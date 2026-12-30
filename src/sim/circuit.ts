@@ -52,6 +52,12 @@ export function formatEngineering(value: number, unit = '', digits = 3): string 
   return `${scaled.toFixed(precision).replace(/\.0+$|(\.\d*?)0+$/, '$1')} ${selected[1]}${unit}`.trim();
 }
 
+/** Snap canvas coordinates without changing fine movement when snapping is off. */
+export function snapCoordinate(value: number, enabled: boolean, grid = 10): number {
+  if (!enabled || !Number.isFinite(value) || !Number.isFinite(grid) || grid <= 0) return value;
+  return Math.round(value / grid) * grid;
+}
+
 export function rotatePoint(x: number, y: number, rotation: number): { x: number; y: number } {
   const angle = (rotation * Math.PI) / 180;
   return { x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) };
@@ -260,7 +266,77 @@ export function validateCircuit(circuit: Circuit): Diagnostic[] {
     }
   }
   if (circuit.components.length === 0) diagnostics.push({ severity: 'info', message: 'Place components to begin a circuit.' });
+  validateReusableMetadata(circuit, diagnostics);
   return diagnostics;
+}
+
+function metadataObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+/** Validate optional reusable-circuit metadata without requiring it in old files. */
+function validateReusableMetadata(circuit: Circuit, diagnostics: Diagnostic[]): void {
+  const definitionIds = new Set<string>();
+  if (circuit.subcircuits !== undefined) {
+    if (!Array.isArray(circuit.subcircuits)) {
+      diagnostics.push({ severity: 'error', message: 'Subcircuits must be an array.' });
+    } else {
+      circuit.subcircuits.forEach((value, index) => {
+        const definition = metadataObject(value);
+        if (!definition) {
+          diagnostics.push({ severity: 'error', message: `Subcircuit ${index + 1} must be an object.` });
+          return;
+        }
+        const id = typeof definition.id === 'string' && definition.id ? definition.id : '';
+        const name = typeof definition.name === 'string' && definition.name.trim() ? definition.name : '';
+        if (!id) diagnostics.push({ severity: 'error', message: `Subcircuit ${index + 1} needs a unique id.` });
+        else if (definitionIds.has(id)) diagnostics.push({ severity: 'error', message: `Duplicate subcircuit id ${id}.` });
+        else definitionIds.add(id);
+        if (!name) diagnostics.push({ severity: 'error', message: `Subcircuit ${id || index + 1} needs a name.` });
+        if (!Array.isArray(definition.components) || !Array.isArray(definition.wires)) {
+          diagnostics.push({ severity: 'error', message: `Subcircuit ${id || index + 1} needs component and wire arrays.` });
+          return;
+        }
+        const flat = { id: id || `subcircuit-${index + 1}`, name: name || `Subcircuit ${index + 1}`, components: definition.components, wires: definition.wires } as Circuit;
+        for (const diagnostic of validateCircuit(flat).filter((candidate) => candidate.severity === 'error')) {
+          diagnostics.push({ severity: 'error', message: `Subcircuit ${id || index + 1}: ${diagnostic.message}` });
+        }
+      });
+    }
+  }
+
+  if (circuit.groups === undefined) return;
+  if (!Array.isArray(circuit.groups)) {
+    diagnostics.push({ severity: 'error', message: 'Circuit groups must be an array.' });
+    return;
+  }
+  const groupIds = new Set<string>();
+  const componentIds = new Set(circuit.components.map((component) => component?.id).filter((id): id is string => typeof id === 'string'));
+  circuit.groups.forEach((value, index) => {
+    const group = metadataObject(value);
+    if (!group) {
+      diagnostics.push({ severity: 'error', message: `Circuit group ${index + 1} must be an object.` });
+      return;
+    }
+    const id = typeof group.id === 'string' && group.id ? group.id : '';
+    if (!id) diagnostics.push({ severity: 'error', message: `Circuit group ${index + 1} needs a unique id.` });
+    else if (groupIds.has(id)) diagnostics.push({ severity: 'error', message: `Duplicate circuit group id ${id}.` });
+    else groupIds.add(id);
+    if (typeof group.name !== 'string' || !group.name.trim()) diagnostics.push({ severity: 'error', message: `Circuit group ${id || index + 1} needs a name.` });
+    if (typeof group.subcircuitId !== 'string' || !definitionIds.has(group.subcircuitId)) {
+      diagnostics.push({ severity: 'error', message: `Circuit group ${id || index + 1} refers to a missing subcircuit.` });
+    }
+    if (group.instanceId !== undefined && (typeof group.instanceId !== 'string' || !group.instanceId)) {
+      diagnostics.push({ severity: 'error', message: `Circuit group ${id || index + 1} has an invalid instance id.` });
+    }
+    if (!Array.isArray(group.componentIds) || group.componentIds.some((componentId) => typeof componentId !== 'string' || !componentId)) {
+      diagnostics.push({ severity: 'error', message: `Circuit group ${id || index + 1} needs a component id array.` });
+      return;
+    }
+    for (const componentId of group.componentIds) {
+      if (!componentIds.has(componentId)) diagnostics.push({ severity: 'error', message: `Circuit group ${id || index + 1} refers to missing component ${componentId}.` });
+    }
+  });
 }
 
 export function componentVoltage(point: OperatingPoint | undefined, circuit: Circuit, component: CircuitComponent, pinA = '1', pinB = '2'): number {

@@ -21,7 +21,7 @@ export function Onboarding() {
   };
   const go = (route: 'studio' | 'academy') => { dismiss(); navigate(route); };
   return <section className="onboarding-card" aria-label="Welcome to Electronics Master Lab" data-onboarding>
-    <div className="onboarding-intro"><span className="onboarding-mark"><Icon name="workshop" size={23} /></span><div><span className="eyebrow">WELCOME TO YOUR LOCAL LAB</span><h2>Build it. Measure it. Understand it.</h2><p>No account or cloud service is needed. Start with a working bench or follow a guided measurement pathway.</p></div></div>
+    <div className="onboarding-intro"><span className="onboarding-mark"><Icon name="workshop" size={23} /></span><div><span className="eyebrow">WELCOME TO YOUR LOCAL LAB</span><h2>Build it. Measure it. Understand it.</h2><p>No account or cloud service is needed. Start with a working bench or follow a guided measurement pathway. Use Settings → Full-lab backup to protect your work, and try the Academy’s Practical assessment after exploring a lesson.</p></div></div>
     <div className="onboarding-steps"><span><b>01</b> Explore the schematic</span><span><b>02</b> Run a solver-backed measurement</span><span><b>03</b> Diagnose and verify a repair</span></div>
     <div className="onboarding-actions"><Button variant="primary" icon="circuit" onClick={() => go('studio')}>Explore circuit studio</Button><Button variant="subtle" icon="academy" onClick={() => go('academy')}>Start guided lab</Button><Button variant="ghost" onClick={dismiss}>Maybe later</Button></div>
   </section>;

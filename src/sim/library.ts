@@ -129,8 +129,8 @@ export const COMPONENT_LIBRARY: ComponentDefinition[] = [
   {
     type: 'opamp', name: 'Operational amplifier', category: 'Integrated circuits', symbol: 'opamp', pins: [pin('IN+', '+', -42, -20), pin('IN-', '−', -42, 20), pin('OUT', 'OUT', 42, 0), pin('V+', 'V+', 0, -42), pin('V-', 'V−', 0, 42)],
     description: 'Ideal high-gain amplifier with supply-rail saturation.',
-    defaults: { gain: 100000, bandwidth: 0, inputOffsetVoltage: 0, inputBiasCurrent: 0, railHeadroom: 1.5 }, parameters: [num('gain', 'Open-loop gain', 'V/V', 1, 1e8, 1000), num('bandwidth', 'Dominant pole (0 = ideal)', 'Hz', 0, 1e9, 1), num('inputOffsetVoltage', 'Input offset voltage', 'V', -1, 1, 0.001), num('inputBiasCurrent', 'Input bias current', 'A', 0, 0.001, 0.000001), num('railHeadroom', 'Rail headroom', 'V', 0, 5, 0.1)],
-    model: 'High-gain differential amplifier with input offset/bias, rail headroom, saturation, and optional single-pole small-signal AC bandwidth; transient slew/bandwidth and output current limits are not modeled.',
+    defaults: { gain: 100000, bandwidth: 0, slewRate: 0, inputOffsetVoltage: 0, inputBiasCurrent: 0, railHeadroom: 1.5 }, parameters: [num('gain', 'Open-loop gain', 'V/V', 1, 1e8, 1000), num('bandwidth', 'Dominant pole (0 = ideal)', 'Hz', 0, 1e9, 1), num('slewRate', 'Transient slew rate (0 = ideal)', 'V/s', 0, 1e9, 1000000), num('inputOffsetVoltage', 'Input offset voltage', 'V', -1, 1, 0.001), num('inputBiasCurrent', 'Input bias current', 'A', 0, 0.001, 0.000001), num('railHeadroom', 'Rail headroom', 'V', 0, 5, 0.1)],
+    model: 'High-gain differential amplifier with input offset/bias, rail headroom, saturation, optional single-pole small-signal AC bandwidth, and optional transient slew-rate limiting; output current limits and vendor compensation are not modeled.',
   },
   {
     type: 'relay', name: 'Relay', category: 'Controls', symbol: 'relay', pins: [pin('COIL+', 'COIL+', -42, -25), pin('COIL-', 'COIL−', -42, 25), pin('CONTACT1', 'CONTACT 1', 42, -25), pin('CONTACT2', 'CONTACT 2', 42, 25)],

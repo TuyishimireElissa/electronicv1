@@ -2,6 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  // Relative assets also work when the production folder is hosted from a
+  // subdirectory or packaged for offline use.
+  base: './',
   plugins: [react()],
   server: {
     host: '0.0.0.0',

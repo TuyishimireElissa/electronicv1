@@ -8,6 +8,8 @@ import {
   resetLocalLab, saveProfile, saveProgress, saveSettings, serializeProject, type SavedProject,
 } from './persistence';
 import { createDefaultCircuit } from '../data/projects';
+import { APP_VERSION } from '../version';
+import { currentFullLabBackup, restoreFullLabBackup } from './backup';
 
 export type Route = 'workshop' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
 type CircuitAction =
@@ -47,7 +49,9 @@ interface LabContextValue {
   canUndo: boolean;
   canRedo: boolean;
   selectedId: string | null;
+  selectedIds: string[];
   selectComponent: (id: string | null) => void;
+  selectComponents: (ids: string[]) => void;
   viewMode: 'schematic' | 'breadboard';
   setViewMode: (mode: 'schematic' | 'breadboard') => void;
   simulation: SimulationResult | null;
@@ -65,6 +69,8 @@ interface LabContextValue {
   deleteProject: (id: string) => Promise<void>;
   importProjectText: (text: string) => SavedProject;
   exportCurrentProject: () => void;
+  exportFullBackup: () => Promise<void>;
+  restoreBackup: (text: string) => Promise<void>;
   profile: UserProfile;
   updateProfile: (patch: Partial<UserProfile>) => void;
   addXp: (amount: number, achievement?: string) => void;
@@ -109,6 +115,15 @@ function restoreActiveMission(): RepairMission | null {
   } catch { return null; }
 }
 
+function restoreCurrentProjectId(): string | null {
+  try {
+    const saved = localStorage.getItem('eml:current-project');
+    if (!saved) return null;
+    const parsed: unknown = JSON.parse(saved);
+    return typeof parsed === 'string' ? parsed : null;
+  } catch { return null; }
+}
+
 function initialCircuit(): Circuit {
   try {
     const saved = localStorage.getItem('eml:current');
@@ -125,13 +140,14 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const circuit = history.present;
   const [route, setRoute] = useState<Route>('workshop');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<'schematic' | 'breadboard'>('schematic');
   const [simulation, setSimulation] = useState<SimulationResult | null>(null);
   const [simulationError, setSimulationError] = useState<string | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [paused, setPaused] = useState(false);
   const [projects, setProjects] = useState<SavedProject[]>([]);
-  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(restoreCurrentProjectId);
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
   const [settings, setSettings] = useState<LabSettings>(() => loadSettings());
   const [progress, setProgress] = useState<LabProgress>(() => loadProgress());
@@ -145,6 +161,16 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const toastCounter = useRef(0);
   const simulationSequence = useRef(0);
   const pausedRef = useRef(false);
+
+  const selectComponent = useCallback((id: string | null) => {
+    setSelectedId(id);
+    setSelectedIds(id ? [id] : []);
+  }, []);
+  const selectComponents = useCallback((ids: string[]) => {
+    const unique = [...new Set(ids)];
+    setSelectedIds(unique);
+    setSelectedId(unique.at(-1) ?? null);
+  }, []);
 
   const notify = useCallback((message: string, tone: ToastMessage['tone'] = 'info') => {
     toastCounter.current += 1;
@@ -167,6 +193,8 @@ export function LabProvider({ children }: { children: ReactNode }) {
     setMissionId(null);
     setActiveMission(null);
     try { sessionStorage.removeItem('eml:activeMission'); } catch { /* storage can be unavailable */ }
+    setSelectedId(null);
+    setSelectedIds([]);
     dispatch({ type: 'replace', circuit: cloned });
   }, []);
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);
@@ -221,6 +249,9 @@ export function LabProvider({ children }: { children: ReactNode }) {
   useEffect(() => { saveProfile(profile); }, [profile]);
   useEffect(() => { saveSettings(settings); }, [settings]);
   useEffect(() => { saveProgress(progress); }, [progress]);
+  useEffect(() => {
+    try { localStorage.setItem('eml:current-project', JSON.stringify(currentProjectId)); } catch { /* storage can be unavailable */ }
+  }, [currentProjectId]);
 
   const refreshProjects = useCallback(async () => { setProjects(await listProjects()); }, []);
   useEffect(() => { void refreshProjects(); }, [refreshProjects]);
@@ -268,6 +299,30 @@ export function LabProvider({ children }: { children: ReactNode }) {
     downloadText(`${circuit.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'circuit'}.eml.json`, JSON.stringify(serializeProject(saved), null, 2), 'application/json');
     notify('Versioned project file exported.', 'success');
   }, [circuit, currentProjectId, notify]);
+
+  const exportFullBackup = useCallback(async () => {
+    try {
+      const backup = await currentFullLabBackup(circuit, currentProjectId, profile, settings, progress);
+      downloadText(`electronics-master-lab-backup-${APP_VERSION}.json`, JSON.stringify(backup, null, 2), 'application/json');
+      notify(`Full-lab backup exported (${backup.state.projects.length} saved projects).`, 'success');
+    } catch (error) {
+      notify(`Backup could not be exported: ${error instanceof Error ? error.message : 'unknown error'}`, 'error');
+    }
+  }, [circuit, currentProjectId, profile, settings, progress, notify]);
+
+  const restoreBackup = useCallback(async (text: string) => {
+    // The backup operation validates everything before it can remove or
+    // overwrite any existing local project.
+    const backup = await restoreFullLabBackup(text);
+    setProjects(await listProjects());
+    setProfile(backup.state.profile);
+    setSettings(backup.state.settings);
+    setProgress(backup.state.progress);
+    setCurrentProjectId(backup.state.currentProjectId);
+    replaceCircuit(backup.state.current);
+    setRoute('studio');
+    notify(`Restored ${backup.state.projects.length} saved projects and the current lab.`, 'success');
+  }, [notify, replaceCircuit]);
 
   const updateProfile = useCallback((patch: Partial<UserProfile>) => setProfile((current) => ({ ...current, ...patch })), []);
   const addXp = useCallback((amount: number, achievement?: string) => {
@@ -340,14 +395,14 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LabContextValue>(() => ({
     route, navigate: setRoute, circuit, updateCircuit, replaceCircuit, undo, redo,
     canUndo: history.past.length > 0, canRedo: history.future.length > 0,
-    selectedId, selectComponent: setSelectedId, viewMode, setViewMode,
+    selectedId, selectedIds, selectComponent, selectComponents, viewMode, setViewMode,
     simulation, simulationError, simulating, paused,
     runSimulation, pauseSimulation, resetSimulation: runSimulation,
-    projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject,
+    projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup,
     profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab,
     missionId, activeMission, startMission, exitMission, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget,
     instrumentTab, setInstrumentTab, toast, notify,
-  }), [route, circuit, history.past.length, history.future.length, selectedId, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo]);
+  }), [route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo]);
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>;
 }

@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
 import { useLab } from '../state/LabContext';
 import { getComponentDefinition, makeComponent, nextRefdes } from '../sim/library';
-import { formatEngineering, parseEngineering } from '../sim/circuit';
+import { formatEngineering, parseEngineering, snapCoordinate } from '../sim/circuit';
 import { getComponentCurrent, getComponentVoltage } from '../sim/solver';
 import { componentToleranceRange } from '../sim/uncertainty';
 import type { ComponentParams, ParamValue } from '../sim/types';
 import { Icon } from './Icon';
+import { removeComponents } from '../sim/subcircuits';
 import { Badge, Button, IconButton, Panel } from './ui';
 
 export function Inspector() {
-  const { circuit, selectedId, selectComponent, updateCircuit, simulation, simulationError, runSimulation, simulating, setProbeA, setProbeB, notify } = useLab();
+  const { circuit, selectedId, selectedIds, selectComponent, updateCircuit, simulation, simulationError, runSimulation, simulating, setProbeA, setProbeB, notify, settings } = useLab();
   const component = circuit.components.find((candidate) => candidate.id === selectedId);
   const definition = component ? getComponentDefinition(component.type) : null;
   const nodes = useMemo(() => simulation?.operatingPoint.nodes ?? [], [simulation]);
@@ -27,13 +28,14 @@ export function Inspector() {
 
   const updateParam = (key: string, value: ParamValue) => updateCircuit((current) => ({ ...current, components: current.components.map((candidate) => candidate.id === component.id ? { ...candidate, params: { ...candidate.params, [key]: value } } : candidate) }));
   const remove = () => {
-    updateCircuit((current) => ({ ...current, components: current.components.filter((candidate) => candidate.id !== component.id), wires: current.wires.filter((wire) => wire.from.componentId !== component.id && wire.to.componentId !== component.id) }));
+    const ids = new Set(selectedIds.length ? selectedIds : [component.id]);
+    updateCircuit((current) => removeComponents(current, ids));
     selectComponent(null);
   };
   const duplicate = () => {
     const id = `${component.type}-${Date.now()}`;
     const refdes = nextRefdes(circuit.components, component.type);
-    const copy = makeComponent(component.type, id, refdes, component.x + 35, component.y + 35, component.params);
+    const copy = makeComponent(component.type, id, refdes, snapCoordinate(component.x + 80, settings.snap), snapCoordinate(component.y + 80, settings.snap), component.params);
     copy.rotation = component.rotation;
     updateCircuit((current) => ({ ...current, components: [...current.components, copy] }));
     selectComponent(id);

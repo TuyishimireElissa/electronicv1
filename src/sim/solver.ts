@@ -39,6 +39,8 @@ interface PreviousState {
   capacitors: Record<string, CapacitorState>;
   inductors: Record<string, InductorState>;
   digitalStates: Record<string, boolean>;
+  /** Last solved op-amp output used by the optional transient slew limit. */
+  opampOutputs: Record<string, number>;
   /** Zero-order-held logic input samples used by optional transient delays. */
   logicHistory: Record<string, LogicSample[]>;
 }
@@ -79,7 +81,7 @@ const stringParam = (component: CircuitComponent, key: string, fallback = ''): s
 const ref = (component: CircuitComponent, pin: string): PinRef => ({ componentId: component.id, pin });
 
 function makePrevious(circuit: Circuit, netlist: Netlist): PreviousState {
-  return { x: [], nodeVoltages: {}, capacitors: {}, inductors: {}, digitalStates: Object.fromEntries(circuit.components.filter((component) => component.type === 'd-flipflop').map((component) => [component.id, booleanParam(component, 'state')])), logicHistory: {} };
+  return { x: [], nodeVoltages: {}, capacitors: {}, inductors: {}, digitalStates: Object.fromEntries(circuit.components.filter((component) => component.type === 'd-flipflop').map((component) => [component.id, booleanParam(component, 'state')])), opampOutputs: {}, logicHistory: {} };
 }
 
 function branchSpecs(circuit: Circuit, mode: Mode): BranchSpec[] {
@@ -493,14 +495,31 @@ function logicOutputAtTime(system: System, x: number[], spec: BranchSpec): boole
 function opampTarget(system: System, x: number[], component: CircuitComponent): { desired: number; high: number; low: number } {
   const differential = voltageAtPin(system, x, component, 'IN+') - voltageAtPin(system, x, component, 'IN-') + numberParam(component, 'inputOffsetVoltage', 0);
   const gain = Math.max(1, numberParam(component, 'gain', 100000));
-  if (!system.opampSaturation) return { desired: gain * differential, high: Number.POSITIVE_INFINITY, low: Number.NEGATIVE_INFINITY };
-  const positiveRail = voltageAtPin(system, x, component, 'V+');
-  const negativeRail = voltageAtPin(system, x, component, 'V-');
-  const headroom = Math.max(0, numberParam(component, 'railHeadroom', 1.5));
-  let high = positiveRail - headroom;
-  let low = negativeRail + headroom;
-  if (high <= low) { high = 15; low = -15; }
-  return { desired: Math.max(low, Math.min(high, gain * differential)), high, low };
+  let desired = gain * differential;
+  let high = Number.POSITIVE_INFINITY;
+  let low = Number.NEGATIVE_INFINITY;
+  if (system.opampSaturation) {
+    const positiveRail = voltageAtPin(system, x, component, 'V+');
+    const negativeRail = voltageAtPin(system, x, component, 'V-');
+    const headroom = Math.max(0, numberParam(component, 'railHeadroom', 1.5));
+    high = positiveRail - headroom;
+    low = negativeRail + headroom;
+    if (high <= low) { high = 15; low = -15; }
+    desired = Math.max(low, Math.min(high, desired));
+  }
+  const slewRate = numberParam(component, 'slewRate', 0);
+  if (system.mode === 'tran' && slewRate > 0) {
+    const outputNet = netOf(system, ref(component, 'OUT'));
+    const previousOutput = system.previous.opampOutputs[component.id]
+      ?? (outputNet ? system.previous.nodeVoltages[outputNet] : undefined)
+      ?? desired;
+    const previousTime = (system.previous as PreviousState & { time?: number }).time ?? system.time;
+    const elapsed = Math.max(0, system.time - previousTime);
+    const maximumChange = slewRate * elapsed;
+    const limited = previousOutput + Math.max(-maximumChange, Math.min(maximumChange, desired - previousOutput));
+    desired = Math.max(low, Math.min(high, limited));
+  }
+  return { desired, high, low };
 }
 
 function branchEquation(system: System, x: number[], spec: BranchSpec): number {
@@ -735,7 +754,11 @@ function stateFromSolution(solved: SolvedSystem, dt: number): PreviousState {
     }
     if (spec.kind === 'inductor') inductors[spec.component.id] = { v: voltage, i: current };
   }
-  return { x: [...x], nodeVoltages, capacitors, inductors, digitalStates: { ...system.previous.digitalStates }, logicHistory: system.previous.logicHistory, dt } as PreviousState & { dt: number };
+  const opampOutputs = { ...system.previous.opampOutputs };
+  for (const component of system.circuit.components) {
+    if (component.type === 'opamp') opampOutputs[component.id] = voltageAtPin(system, x, component, 'OUT');
+  }
+  return { x: [...x], nodeVoltages, capacitors, inductors, digitalStates: { ...system.previous.digitalStates }, opampOutputs, logicHistory: system.previous.logicHistory, dt } as PreviousState & { dt: number };
 }
 
 function initialStateFromDC(circuit: Circuit, netlist: Netlist, solved: SolvedSystem): PreviousState {
@@ -745,6 +768,7 @@ function initialStateFromDC(circuit: Circuit, netlist: Netlist, solved: SolvedSy
   for (const component of circuit.components) {
     if (component.type === 'capacitor') previous.capacitors[component.id] = { v: componentVoltage(solved.point, circuit, component), i: 0 };
     if (component.type === 'inductor') previous.inductors[component.id] = { v: 0, i: solved.point.branchCurrents[component.id] ?? 0 };
+    if (component.type === 'opamp') previous.opampOutputs[component.id] = voltageAtPin(solved.system, solved.x, component, 'OUT');
   }
   return previous;
 }
@@ -769,6 +793,7 @@ function initialTransientState(circuit: Circuit, netlist: Netlist, dc: SolvedSys
   const solved = { system, x, point: undefined as unknown as OperatingPoint };
   solved.point = pointFromSolution(solved);
   const state = stateFromSolution(solved, 0) as PreviousState & { dt?: number; time?: number };
+  state.opampOutputs = { ...previous.opampOutputs };
   state.digitalStates = { ...previous.digitalStates };
   state.logicHistory = logicHistoryFromSolution(circuit, solved, 0, state.logicHistory);
   // Keep the DC clock sample as the digital edge-history baseline. This

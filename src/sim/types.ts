@@ -37,6 +37,25 @@ export interface Circuit {
   description?: string;
   components: CircuitComponent[];
   wires: Wire[];
+  /** Reusable flat definitions and their visual group metadata. */
+  subcircuits?: SubcircuitDefinition[];
+  groups?: CircuitGroup[];
+}
+
+export interface SubcircuitDefinition {
+  id: string;
+  name: string;
+  components: CircuitComponent[];
+  wires: Wire[];
+}
+
+export interface CircuitGroup {
+  id: string;
+  name: string;
+  subcircuitId: string;
+  componentIds: string[];
+  /** Identifies a particular expanded instance when one exists. */
+  instanceId?: string;
 }
 
 export interface PinDefinition {

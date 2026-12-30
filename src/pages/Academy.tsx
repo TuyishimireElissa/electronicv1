@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLab } from '../state/LabContext';
 import { LESSONS, LESSON_MAP } from '../data/lessons';
 import { LEARNING_PATHWAYS, pathwayStatus, type LearningPathway } from '../data/pathways';
+import { PRACTICAL_ASSESSMENT_TASKS } from '../data/assessments';
+import { gradePracticalAssessment, type PracticalAssessmentGrade } from '../sim/assessment';
 import { getProject } from '../data/projects';
 import { cloneCircuit } from '../sim/circuit';
 import { getLessonExperimentCircuit, hasLessonExperiment, runLessonExperiment, type LessonExperimentResult } from '../sim/experiments';
@@ -29,6 +31,11 @@ export function Academy() {
   const [assessmentOpen, setAssessmentOpen] = useState(false);
   const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, number>>({});
   const [assessmentScore, setAssessmentScore] = useState<number | null>(null);
+  const [practicalOpen, setPracticalOpen] = useState(false);
+  const [practicalAnswers, setPracticalAnswers] = useState<Record<string, string>>({});
+  const [practicalGrade, setPracticalGrade] = useState<PracticalAssessmentGrade | null>(null);
+  const [practicalRunning, setPracticalRunning] = useState(false);
+  const [practicalError, setPracticalError] = useState('');
   const [challengeActive, setChallengeActive] = useState(false);
   const [timeLeft, setTimeLeft] = useState(60);
   const [challengeInput, setChallengeInput] = useState('');
@@ -129,13 +136,26 @@ export function Academy() {
   const startChallenge = () => { setChallengeActive(true); setTimeLeft(60); setChallengeInput(''); setChallengeResult(''); };
   const submitChallenge = () => {
     const value = challengeInput.trim() === '' ? Number.NaN : Number(challengeInput);
-    if (Number.isFinite(value) && Math.abs(value - 5) <= 0.1) {
-      const firstCompletion = (progress.assessments['timed-divider'] ?? 0) < 100;
-      setChallengeResult(firstCompletion ? `Correct — ${value} V. +75 XP` : `Correct — ${value} V. Best score already recorded.`);
+    try {
+      // Derive the challenge target from a fresh solver run rather than a
+      // hardcoded display value. The lesson experiment measures R1.2 to ground.
+      const measurement = runLessonExperiment(LESSON_MAP.measurements);
+      if (!measurement.passed || !Number.isFinite(measurement.value)) {
+        setChallengeResult(`The divider simulation is not valid yet: ${measurement.detail}`);
+        setChallengeActive(false);
+        return;
+      }
+      if (Number.isFinite(value) && Math.abs(value - measurement.value) <= 0.1) {
+        const firstCompletion = (progress.assessments['timed-divider'] ?? 0) < 100;
+        setChallengeResult(firstCompletion ? `Correct — ${value} V. +75 XP` : `Correct — ${value} V. Best score already recorded.`);
+        setChallengeActive(false);
+        if (firstCompletion) addXp(75, 'meter-master');
+        recordAssessment('timed-divider', 100);
+      } else setChallengeResult(`Not quite. Compare your reading with the freshly simulated midpoint of ${measurement.value.toFixed(4)} V; check your probes and units.`);
+    } catch (error) {
+      setChallengeResult(`The divider simulation could not run: ${error instanceof Error ? error.message : 'unknown error'}`);
       setChallengeActive(false);
-      if (firstCompletion) addXp(75, 'meter-master');
-      recordAssessment('timed-divider', 100);
-    } else setChallengeResult('Not quite. The equal divider midpoint should be 5 V; check your probes and units.');
+    }
   };
   const submitAssessment = () => {
     const questions = LESSONS.slice(0, 5);
@@ -147,6 +167,34 @@ export function Academy() {
     recordAssessment('skill-check', percentage);
     if (xpAward > 0) addXp(xpAward);
     notify(`Skill check scored ${score}/5. ${xpAward > 0 ? `+${xpAward} XP` : 'Best score retained; no additional XP'}.`, 'success');
+  };
+
+  const updatePracticalAnswer = (id: string, value: string) => {
+    setPracticalAnswers((current) => ({ ...current, [id]: value }));
+    setPracticalGrade(null);
+    setPracticalError('');
+  };
+  const submitPractical = () => {
+    setPracticalRunning(true);
+    setPracticalError('');
+    try {
+      const grade = gradePracticalAssessment(practicalAnswers);
+      setPracticalGrade(grade);
+      const previousBest = progress.assessments['practical-final'] ?? 0;
+      recordAssessment('practical-final', grade.percentage);
+      const xpAward = Math.max(0, Math.round((grade.percentage - previousBest) / 2));
+      if (xpAward > 0) addXp(xpAward);
+      notify(`Practical assessment scored ${grade.score}/${grade.total}. ${xpAward > 0 ? `+${xpAward} XP` : 'Best score retained; no additional XP'}.`, grade.score === grade.total ? 'success' : 'info');
+    } catch (error) {
+      setPracticalError(error instanceof Error ? error.message : 'The practical assessment could not be graded.');
+    } finally {
+      setPracticalRunning(false);
+    }
+  };
+  const openPracticalLesson = (id: string) => {
+    setSelectedId(id);
+    setPracticalOpen(false);
+    window.setTimeout(() => document.getElementById('lesson-detail')?.scrollIntoView({ behavior: settings.reducedMotion ? 'auto' : 'smooth', block: 'start' }), 0);
   };
 
   const criteria = [
@@ -167,7 +215,7 @@ export function Academy() {
   };
 
   return <main className="page academy-page">
-    <div className="page-heading compact-heading"><div><span className="eyebrow">LEARNING ACADEMY · {LESSONS.length} GUIDED LESSONS</span><h1>Learn by measuring, not watching.</h1><p>Progressive lessons combine explanations, live circuits, solver-backed experiments, measurement tasks, quizzes, and feedback.</p></div><div className="heading-actions"><Button variant="subtle" icon="clock" onClick={startChallenge}>Timed challenge</Button><Button variant="primary" icon="target" onClick={() => { setAssessmentOpen(true); setAssessmentScore(null); }}>Skill check</Button></div></div>
+    <div className="page-heading compact-heading"><div><span className="eyebrow">LEARNING ACADEMY · {LESSONS.length} GUIDED LESSONS</span><h1>Learn by measuring, not watching.</h1><p>Progressive lessons combine explanations, live circuits, solver-backed experiments, measurement tasks, quizzes, and feedback.</p></div><div className="heading-actions"><Button variant="subtle" icon="clock" onClick={startChallenge}>Timed challenge</Button><Button variant="subtle" icon="target" onClick={() => { setPracticalOpen(true); setPracticalGrade(null); setPracticalError(''); }}>Practical assessment</Button><Button variant="primary" icon="target" onClick={() => { setAssessmentOpen(true); setAssessmentScore(null); }}>Skill check</Button></div></div>
     <section className="pathway-overview" aria-labelledby="pathway-heading">
       <div className="pathway-overview-heading"><div><span className="eyebrow">EIGHT ELECTRONICS DOMAINS</span><h2 id="pathway-heading">Choose a learning pathway.</h2><p>Each pathway combines ordered lessons, working circuits, solver-backed measurements, and a clear completion goal.</p></div><Badge tone="accent">{LEARNING_PATHWAYS.length} PATHWAYS</Badge></div>
       <div className="pathway-grid">{LEARNING_PATHWAYS.map((pathway, index) => {
@@ -181,7 +229,7 @@ export function Academy() {
         </article>;
       })}</div>
     </section>
-    {challengeActive && <div className="challenge-banner"><Icon name="clock" size={18} /><div><strong>Timed divider challenge · {timeLeft}s</strong><span>Measure the equal voltage-divider midpoint. Enter your reading within 5 V ± 0.1 V.</span></div><input value={challengeInput} onChange={(event) => setChallengeInput(event.target.value)} placeholder="Reading (V)" /><Button size="small" variant="primary" onClick={submitChallenge}>Submit</Button></div>}
+    {challengeActive && <div className="challenge-banner"><Icon name="clock" size={18} /><div><strong>Timed divider challenge · {timeLeft}s</strong><span>Measure the equal voltage-divider midpoint. Enter your reading within the freshly simulated midpoint ± 0.1 V.</span></div><input value={challengeInput} onChange={(event) => setChallengeInput(event.target.value)} placeholder="Reading (V)" /><Button size="small" variant="primary" onClick={submitChallenge}>Submit</Button></div>}
     {challengeResult && <div className="challenge-result">{challengeResult}</div>}
     <div className="academy-layout">
       <aside className="lesson-list"><div className="lesson-list-controls"><div className="palette-search"><Icon name="search" size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a lesson…" aria-label="Find a lesson" /></div><div className="level-tabs">{['All', 'Beginner', 'Intermediate', 'Advanced'].map((item) => <button key={item} className={level === item ? 'active' : ''} onClick={() => setLevel(item)}>{item}</button>)}</div></div><div className="lesson-scroll">{filtered.map((item) => <button key={item.id} className={`lesson-list-item ${item.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}><span className="lesson-number">{String(LESSONS.indexOf(item) + 1).padStart(2, '0')}</span><span><small>{item.level}</small><strong>{item.title}</strong></span>{progress.lessons[item.id]?.completed ? <Icon name="check" size={15} className="lesson-complete" /> : <span className="lesson-dot" />}</button>)}</div></aside>
@@ -204,5 +252,10 @@ export function Academy() {
       </section><Tutor lesson={lesson} compact />
     </div>
     {assessmentOpen && <Modal title="Electronics skill check" onClose={() => setAssessmentOpen(false)} wide><p className="modal-intro">Five questions from the beginner track. Your best score and XP are saved locally.</p><div className="assessment-questions">{LESSONS.slice(0, 5).map((item, index) => <div key={item.id}><h3>{index + 1}. {item.quiz.question}</h3><div className="quiz-options">{item.quiz.options.map((option, optionIndex) => <button key={option} className={assessmentAnswers[item.id] === optionIndex ? 'selected' : ''} onClick={() => setAssessmentAnswers((current) => ({ ...current, [item.id]: optionIndex }))}><span>{String.fromCharCode(65 + optionIndex)}</span>{option}</button>)}</div></div>)}</div>{assessmentScore !== null && <div className="assessment-score">Score: {assessmentScore}/5 · {assessmentScore * 20}%</div>}<div className="modal-actions"><Button variant="ghost" onClick={() => setAssessmentOpen(false)}>Close</Button><Button variant="primary" icon="target" onClick={submitAssessment}>Submit skill check</Button></div></Modal>}
+    {practicalOpen && <Modal title="Practical final assessment" onClose={() => setPracticalOpen(false)} wide><p className="modal-intro">Five numerical tasks from different pathways. Open a lesson to run its experiment if needed. Submit runs every experiment again and grades finite readings against those fresh simulation results; best score is saved locally.</p><div className="practical-assessment-list">{PRACTICAL_ASSESSMENT_TASKS.map((task, index) => {
+      const lesson = LESSON_MAP[task.lessonId];
+      const result = practicalGrade?.results.find((candidate) => candidate.task.id === task.id);
+      return <section className="practical-task" key={task.id}><div className="practical-task-heading"><span className="lesson-number">{index + 1}</span><div><h3>{lesson?.title ?? task.lessonId}</h3><p>{task.prompt}</p></div><Button size="small" variant="ghost" onClick={() => openPracticalLesson(task.lessonId)}>Open lesson</Button></div><Field label={`Your reading for ${lesson?.title ?? task.lessonId} (${lesson?.measurement.unit ?? ''})`}><input type="number" step="any" value={practicalAnswers[task.id] ?? ''} onChange={(event) => updatePracticalAnswer(task.id, event.target.value)} placeholder="Numerical reading" /></Field>{result && <div className={`practical-task-feedback ${result.correct ? 'success' : 'warning'}`} aria-live="polite"><strong>{result.correct ? 'Correct.' : result.simulationError ? 'Not scoreable.' : 'Not yet.'}</strong><p>Fresh simulation: {formatReading(result.simulatedValue)} {result.unit}. Your answer error: {formatReading(result.answerError.absolute)} {result.unit}{result.answerError.percent !== null ? ` (${formatReading(result.answerError.percent)}%)` : ''}.</p>{result.simulationError && <p>{result.simulationError}</p>}<p>{result.detail}</p><small>{result.modelNote}</small></div>}</section>;
+    })}</div>{practicalError && <div className="feedback warning" role="alert">{practicalError}</div>}{practicalGrade && <div className="assessment-score">Score: {practicalGrade.score}/{practicalGrade.total} · {practicalGrade.percentage}%</div>}<div className="modal-actions"><Button variant="ghost" onClick={() => setPracticalOpen(false)}>Close</Button><Button variant="primary" icon="target" disabled={practicalRunning} onClick={submitPractical}>{practicalRunning ? 'Running simulations…' : 'Submit practical assessment'}</Button></div></Modal>}
   </main>;
 }

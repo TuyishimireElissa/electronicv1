@@ -11,6 +11,7 @@ const nav: { id: Route; label: string; icon: IconName }[] = [
   { id: 'academy', label: 'Academy', icon: 'academy' },
   { id: 'library', label: 'Library', icon: 'library' },
   { id: 'progress', label: 'Progress', icon: 'progress' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 export function TopBar() {

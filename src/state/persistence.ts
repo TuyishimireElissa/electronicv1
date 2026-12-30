@@ -39,8 +39,8 @@ export function writeLocal<T>(key: string, value: T): void {
 
 const objectValue = <T,>(value: unknown): Partial<T> => value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<T> : {};
 
-export function loadProfile(): UserProfile {
-  const saved = objectValue<UserProfile>(readLocal<unknown>('eml:profile', {}));
+export function sanitizeProfile(value: unknown): UserProfile {
+  const saved = objectValue<UserProfile>(value);
   const createdAt = typeof saved.createdAt === 'string' && Number.isFinite(Date.parse(saved.createdAt)) ? saved.createdAt : new Date().toISOString();
   return {
     name: typeof saved.name === 'string' && saved.name.trim() ? saved.name : defaultProfile.name,
@@ -49,10 +49,11 @@ export function loadProfile(): UserProfile {
     createdAt,
   };
 }
+export function loadProfile(): UserProfile { return sanitizeProfile(readLocal<unknown>('eml:profile', {})); }
 export function saveProfile(profile: UserProfile): void { writeLocal('eml:profile', profile); }
 
-export function loadSettings(): LabSettings {
-  const saved = objectValue<LabSettings>(readLocal<unknown>('eml:settings', {}));
+export function sanitizeSettings(value: unknown): LabSettings {
+  const saved = objectValue<LabSettings>(value);
   return {
     sound: typeof saved.sound === 'boolean' ? saved.sound : defaultSettings.sound,
     grid: typeof saved.grid === 'boolean' ? saved.grid : defaultSettings.grid,
@@ -62,10 +63,11 @@ export function loadSettings(): LabSettings {
     reducedMotion: typeof saved.reducedMotion === 'boolean' ? saved.reducedMotion : defaultSettings.reducedMotion,
   };
 }
+export function loadSettings(): LabSettings { return sanitizeSettings(readLocal<unknown>('eml:settings', {})); }
 export function saveSettings(settings: LabSettings): void { writeLocal('eml:settings', settings); }
 
-export function loadProgress(): LabProgress {
-  const saved = objectValue<LabProgress>(readLocal<unknown>('eml:progress', {}));
+export function sanitizeProgress(value: unknown): LabProgress {
+  const saved = objectValue<LabProgress>(value);
   const lessons: LabProgress['lessons'] = {};
   const missionProgress: LabProgress['missions'] = {};
   const assessments: LabProgress['assessments'] = {};
@@ -102,6 +104,7 @@ export function loadProgress(): LabProgress {
   }
   return { lessons, missions: missionProgress, assessments };
 }
+export function loadProgress(): LabProgress { return sanitizeProgress(readLocal<unknown>('eml:progress', {})); }
 export function saveProgress(progress: LabProgress): void { writeLocal('eml:progress', progress); }
 
 function isSavedProject(value: unknown): value is SavedProject {
@@ -202,7 +205,7 @@ async function deleteProjectDatabase(): Promise<void> {
 }
 
 export async function resetLocalLab(): Promise<void> {
-  for (const key of ['eml:profile', 'eml:settings', 'eml:progress', 'eml:current', 'eml:onboarded', LOCAL_PROJECTS]) {
+  for (const key of ['eml:profile', 'eml:settings', 'eml:progress', 'eml:current', 'eml:current-project', 'eml:onboarded', LOCAL_PROJECTS]) {
     try { localStorage.removeItem(key); } catch { /* ignore */ }
   }
   await deleteProjectDatabase();
