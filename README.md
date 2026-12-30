@@ -1,6 +1,6 @@
 # Electronics Master Lab
 
-A local-first electronics learning workbench and repair-career game built with React, TypeScript, and Vite. It combines a modified-nodal-analysis circuit solver with a schematic editor, virtual instruments, guided lessons, eight legacy learning pathways, a detailed 2.5D repair workshop, measurement-driven repair missions, and a professional Virtual lab with connected breadboards, an Arduino rework mission, eight behavioral board profiles, component drills, and an audited catalogue. No account, API key, microphone, camera, or network simulation service is required. See [the game controls and visual model](docs/GAME.md), [the professional laboratory guide](docs/PROFESSIONAL_LAB.md), and [its complete coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
+A local-first electronics learning workbench and repair-career game built with React, TypeScript, and Vite. It combines a modified-nodal-analysis circuit solver with a schematic editor, virtual instruments, guided lessons, eight legacy learning pathways, a detailed 2.5D repair workshop, measurement-driven repair missions, and a professional Virtual lab with connected breadboards, Arduino and KADA/8586 thermal rework missions, a mission microscope, eight behavioral board profiles, component drills, and an audited catalogue. No account, API key, microphone, camera, or network simulation service is required. See [the game controls and visual model](docs/GAME.md), [the professional laboratory guide](docs/PROFESSIONAL_LAB.md), and [its complete coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. Vite binds to `0.0.0.0`, so the same development server also works in a forwarded-development environment. The original **Workshop** is the default; choose **Virtual lab** for connected breadboards, Arduino rework, behavioral firmware, component drills, and the audited professional catalogue.
+Open **http://localhost:5173**. Vite binds to `0.0.0.0`, so the same development server also works in a forwarded-development environment. The original **Workshop** is the default; choose **Virtual lab** for connected breadboards, Arduino and KADA/8586 thermal rework, behavioral firmware, component drills, and the audited professional catalogue.
 
 Other useful commands:
 
@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.1.0)
+## Portable Windows release (version 1.2.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.1.0-windows.zip
-release/Electronics-Master-Lab-1.1.0-windows/
+release/Electronics-Master-Lab-1.2.0-windows.zip
+release/Electronics-Master-Lab-1.2.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -47,7 +47,7 @@ release/Electronics-Master-Lab-1.1.0-windows/
 
 To start the lab, extract the **complete ZIP folder** to a writable location, then double-click `START-WINDOWS.cmd`. The default browser opens `index.html`. If the launcher does not open, open `index.html` directly from that folder. The PowerShell alternative is `.\START-WINDOWS.ps1` when PowerShell script execution is permitted. No local web server is required.
 
-The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.1.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
+The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.2.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
 
 ### Download a CI-built release
 
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.1.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.1.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.2.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.2.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.1.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.2.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -107,7 +107,8 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] Arduino rework mission with PH1/115-in-1 enforcement, isolation and safety interlocks, microscope/meter evidence, desoldering, tweezers placement, solder feed/temperature checks, and fresh solver verification.
 - [x] Component drills for selected peripherals, solver-backed DC motor/driver behavior, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
 - [x] Eight educational logic-analyzer channels with thresholded CSV export and a bounded DC-source current-limiting regression; no validated 24 MHz hardware rate or physical isolation is claimed.
-- [x] Searchable **111-entry** professional catalogue (**8 functional / 42 behavioral / 61 planned**), verification metadata, 12-pathway coverage map, item-by-item checklist, modeling boundaries, and development roadmap. Planned items remain explicitly incomplete. See [the coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
+- [x] Searchable **111-entry** professional catalogue (**8 functional / 44 behavioral / 59 planned**), verification metadata, 12-pathway coverage map, item-by-item checklist, modeling boundaries, and development roadmap. Planned items remain explicitly incomplete. See [the coverage checklist](docs/PROFESSIONAL_LAB_COVERAGE.md).
+- [x] **KADA 878D and 8586 behavioral rework bench:** guided mouse-indicator and failed-LED missions with hot-air/iron pulses, temperature, airflow, nozzle distance, safe handling, microscope zoom/focus, cooling, replacement/reflow, scoring, persistent local progress, and existing repair verification. See [the professional lab guide](docs/PROFESSIONAL_LAB.md).
 - [x] DC operating-point solving with MNA, diagnostics, component currents, and invalid-input rejection.
 - [x] Transient simulation with ground/node/source signal capture, digital edge history, consistent dynamic initial states, AC analysis, and AC-coupled measurements.
 - [x] Optional sampled logic propagation delay for combinational gates, with zero-delay DC/AC and default transient behavior preserved.
@@ -134,6 +135,11 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
 
+## Release notes — 1.2.0
+
+- Added the interactive KADA 878D and 8586 behavioral hot-air/soldering bench with microscope inspection, guided mouse-indicator and failed-LED missions, thermal/airflow controls, safe handling, cooling, replacement/reflow, scoring, persistent local progress, and existing repair verification.
+- Added responsive thermal scene/workspace styling, versioned mission import/export and schematic handoff, honest behavioural catalogue statuses, focused unit/browser coverage, and an offline Windows package rebuild. Manufacturer-calibrated station behavior, a standalone microscope instrument, physical Windows launch, remote CI, and hardware repair qualification remain outside this local result.
+
 ## Release notes — 1.1.0
 
 - Added a self-contained offline HTML package, ZIP writer, Windows `.cmd`/PowerShell launchers, and version metadata. Runtime startup needs no Node or development tools. The Windows CI job now probes both launcher targets with Node absent from PATH and publishes the ZIP as a workflow artifact.
@@ -157,10 +163,10 @@ The repair scene is an original 2.5D SVG/CSS illustration, not a 3D engine or a 
 
 - Cloud synchronization, accounts, collaborative editing, or a multi-user backend.
 - Vendor-exact SPICE models for every semiconductor or integrated circuit.
-- Physical thermal transient simulation; the thermal camera is explicitly an educational power-based estimate.
+- Manufacturer-calibrated or physical thermal transient simulation; the thermal camera and new rework station are explicitly educational models.
 - Remote AI tutoring; the tutor is local and rule-based.
 - A native Windows installer or a physical-hardware release.
-- Exact KADA 878D++/8586 hot-air workflows, a standalone microscope instrument, and a validated 24 MHz analyzer acquisition rate.
+- Exact manufacturer-calibrated KADA 878D/8586 specifications, a standalone microscope instrument, and a validated 24 MHz analyzer acquisition rate remain planned. The new behavioral thermal models do not claim manufacturer or hardware validation.
 - Exact manufacturer board/peripheral variants, physical isolation, compiled AVR/ESP32 emulation, and physical repair qualification.
 - Live-linked nested subcircuit hierarchy; focused schematic views edit expanded flat instances only.
 
@@ -170,7 +176,7 @@ The repair scene is an original 2.5D SVG/CSS illustration, not a 3D engine or a 
 - **Instruments:** place multimeter/LCR probes with the A/B controls. Select signals in the oscilloscope, counter, and logic analyzer. The oscilloscope supports edge/level triggering with explicit no-crossing feedback, interpolated cursors, and an optional conservative sampling guide labeled as numerical interpolation guidance rather than calibrated uncertainty; the Bode instrument runs a logarithmic complex-AC sweep and exports response CSV. Signal names beginning with `pin:` identify component terminals; `node:` entries identify nets. Readings come from the solver or from copied-circuit test measurements, not predefined display values.
 - **Repair career game:** the default Workshop opens a 2.5D order board with mouse, speaker, and low-voltage-board orders. Choose a device, use the inspection/enclosure/PCB stages, place A/B probes, and inspect the solver preview. The camera supports rotation, continuous zoom, reset, and work-light control; the storage drawer links to saved projects. **Accept order & start repair** enters career mode, while **Free practice** uses the same circuit without customer payment. The Multimeter preview supports DC voltage, resistance, and continuity using the existing measurement functions. Optional sound is synthesized locally and off by default.
 - **Repair missions:** start with A/B measurements, compare them with fresh known-good reference readings, optionally open the non-revealing diagnostic hint, score a written diagnosis, reveal practice faults only if needed, then open the soldering station. Reflow missing joints or remove and install replacements. **New randomized fault** rebuilds the board from its healthy reference and declared fault pool. Verification runs a fresh simulation against the healthy reference and reports remaining faults; multi-fault missions pass only after every injected fault is cleared. Intermittent missions use true-RMS transient probe evidence and verification over four contact cycles. Career orders pay fictional credits once after a fresh passing verification; practice and repeated verification do not duplicate customer payments. The accessible **Schematic view** remains available alongside the immersive scene.
-- **Free bench and Virtual lab:** switch from **Repair game** to **Free bench** on the Workshop page to use the original compact circuit editor and instrument dock. The separate **Virtual lab** route provides five tabs: connected breadboards, Arduino rework, firmware/sensors with eight board profiles, component drills, and the audited catalogue/academy map. Circuit Studio, Instruments, Library, Academy, Progress, Settings, project import/export, and full-lab backup remain available through the existing navigation. See [the professional lab guide](docs/PROFESSIONAL_LAB.md) for the exact workflows and storage keys.
+- **Free bench and Virtual lab:** switch from **Repair game** to **Free bench** on the Workshop page to use the original compact circuit editor and instrument dock. The separate **Virtual lab** route provides six tabs: connected breadboards, Arduino rework, KADA/8586 hot-air and microscope missions, firmware/sensors with eight board profiles, component drills, and the audited catalogue/academy map. Circuit Studio, Instruments, Library, Academy, Progress, Settings, project import/export, and full-lab backup remain available through the existing navigation. See [the professional lab guide](docs/PROFESSIONAL_LAB.md) for the exact workflows and storage keys.
 - **Academy and pathways:** choose one of eight pathway cards to open its next incomplete lesson. Load a demonstration, choose **Run experiment**, and inspect the solver-backed value, numerical error report, analysis details, and model note. Enter a reading to check it against that fresh simulation; the documented calculation target is shown separately and is never presented as a simulated measurement. **Practical assessment** runs five fresh experiments and grades numerical answers with per-task error/model feedback; the original quiz **Skill check** remains available. Completion, assessment scores, and pathway progress are saved locally. Free laboratory mode remains available from the main navigation.
 - **Settings:** preferences and learner data remain in this browser. **Show welcome guide** replays onboarding. **Full-lab backup** exports/restores the complete local workbench after validation and confirmation. **Reset local data** permanently removes saved local projects and progress; export a backup first.
 
@@ -209,12 +215,12 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1`:
 
-- `npm test -- --reporter=dot`: **33 test files, 291 tests passed**.
+- `npm test -- --reporter=dot`: **34 test files, 298 tests passed**.
 - `npm run typecheck`: **passed**.
-- `npm run build`: **passed** (102 modules transformed; Vite production bundle).
-- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1 --reporter=line`: **38 serial Playwright tests passed**, including the offline `file://` startup/save/restore spec. No browser console errors or uncaught exceptions were reported by the final specs.
-- `npm run release:windows`: **passed** as part of the browser pretest. The five-file ZIP passed `unzip -t`; the self-contained offline HTML is **916,876 bytes**, and the ZIP is **258,106 bytes**. ZIP SHA-256: `8151e515fc885f463921617ba48a4bdb4416fbd32f4b8598aecaf2db7f884e4c`.
-- Fresh desktop and 390 px screenshots were inspected: `.arena/final-professional-desktop.png`, `.arena/final-rework-desktop.png`, `.arena/final-professional-firmware.png`, `.arena/final-professional-catalogue.png`, `.arena/final-catalogue-entry.png`, `.arena/final-professional-mobile.png`, and `.arena/final-rework-mobile.png`. Both mobile captures reported **0 px horizontal document overflow**. The scene remains a simplified illustration; no physical Windows desktop execution or hardware validation is claimed.
+- `npm run build`: **passed** (106 modules transformed; Vite production bundle).
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1 --reporter=line`: **41 serial Playwright tests passed**, including both thermal missions and the offline `file://` startup/save/restore spec. No browser console errors or uncaught exceptions were reported by the final specs.
+- `npm run release:windows`: **passed** as part of the browser pretest. The five-file ZIP passed `unzip -t`; the self-contained offline HTML is **980,255 bytes**, and the ZIP is **273,167 bytes**. ZIP SHA-256: `429eaf96d8442eb35717632240eab4596de1e93f88669b8ca232d61e57e6576a`.
+- Fresh thermal desktop and 390 px screenshots were inspected: `.arena/thermal-start-desktop.png`, `.arena/thermal-active-desktop.png`, and `.arena/thermal-active-mobile.png`. The mobile capture reported **0 px horizontal document overflow**. The scenes remain simplified illustrations; no physical Windows desktop execution or hardware validation is claimed.
 - The GitHub Actions Ubuntu and Windows jobs are tracked, including the Windows launcher probe and downloadable ZIP artifact. **No remote CI was run in this session, and the Windows launcher probe was not executed locally.**
 
 The Chromium override is sandbox-specific and is not part of the tracked test dependency or CI setup. Standard local and CI runs use Playwright’s own browser installation. No result in this section is a claim of physical Windows execution, remote CI success, calibrated hardware validation, or physical repair qualification.

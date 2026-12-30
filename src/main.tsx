@@ -8,6 +8,7 @@ import './lab/professional.css';
 import './lab/rework.css';
 import './lab/boards.css';
 import './lab/drills.css';
+import './lab/thermal.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -11,7 +11,7 @@ import { createDefaultCircuit } from '../data/projects';
 import { APP_VERSION } from '../version';
 import { currentFullLabBackup, restoreFullLabBackup } from './backup';
 
-export type Route = 'workshop' | 'lab' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
+export type Route = 'workshop' | 'lab' | 'thermal' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
 export type MissionMode = 'career' | 'practice';
 type CircuitAction =
   | { type: 'update'; updater: (circuit: Circuit) => Circuit; record: boolean }

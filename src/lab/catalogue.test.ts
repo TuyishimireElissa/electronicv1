@@ -6,7 +6,7 @@ describe('professional laboratory catalogue', () => {
     expect(CATALOGUE).toHaveLength(111);
     expect(new Set(CATALOGUE.map((entry) => entry.id)).size).toBe(CATALOGUE.length);
     expect(PROFESSIONAL_PATHWAYS).toHaveLength(12);
-    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 42, planned: 61 });
+    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 44, planned: 59 });
   });
 
   it('contains every priority breadboard, tool, component, and embedded item', () => {
@@ -50,6 +50,12 @@ describe('professional laboratory catalogue', () => {
     for (const id of ['pc-assembly-compatibility', 'rj45-continuity-repair', 'buck-converter', 'xl6009-boost']) expect(byId.get(id)?.status).toBe('behavioral');
     expect(byId.get('mg995-servo')?.status).toBe('planned');
     expect(byId.get('logic-24mhz-8ch')?.simulationLimitations).toMatch(/24 MHz.*not a validated/);
+    for (const id of ['kada-878d', 'station-8586', 'inspection-microscope']) {
+      expect(byId.get(id)?.status).toBe('behavioral');
+      expect(byId.get(id)?.verification).toMatch(/thermal/);
+      expect(byId.get(id)?.simulationLimitations).toMatch(/manufacturer|physical|optical/i);
+    }
+    expect(byId.get('instrument-microscope')?.status).toBe('planned');
   });
 
   it('keeps exact component variants in their own catalogue category', () => {

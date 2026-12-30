@@ -4,15 +4,16 @@
 
 The **Virtual lab** navigation item opens a separate, offline professional workbench. The original **Workshop** remains the default route. Circuit Studio, Free bench, instruments, lessons, missions, saved projects, backups, and the career game remain available.
 
-The Virtual lab has five tabs:
+The Virtual lab has six tabs:
 
 - **Breadboard workbench:** 830- and 400-point boards with individually addressable holes, internal nets, parts placement, orientation swapping, zoom, keyboard hole navigation, probes, and local import/export.
 - **Arduino rework:** a solver-backed open-J2 mission with tool selection, safety interlocks, inspection, measurement, desoldering, replacement, soldering, and fresh verification.
+- **Hot-air & microscope:** two guided KADA 878D and 8586 thermal/rework missions with safe handling, tool-specific controls, visual thermal feedback, microscope inspection, scoring, and persistent local progress.
 - **Firmware & sensors:** a restricted C-like interpreter, serial monitor, environmental controls, exercises, and eight declared board profiles.
 - **Component drills:** selected peripheral readouts, a solver-backed DC motor/driver, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
 - **Catalogue & academy:** the audited 111-entry catalogue, verification references, twelve professional pathway notes, and repair-mission coverage.
 
-The catalogue contains **8 functional, 42 behavioral, and 61 planned entries**. Functional means an existing solver/instrument workflow is available; behavioral means an explicitly simplified interactive model is available; planned means catalogue/reference information only. Planned entries are not interactive completions. See [the item-by-item checklist](PROFESSIONAL_LAB_COVERAGE.md).
+The catalogue contains **8 functional, 44 behavioral, and 59 planned entries**. Functional means an existing solver/instrument workflow is available; behavioral means an explicitly simplified interactive model is available; planned means catalogue/reference information only. Planned entries are not interactive completions. See [the item-by-item checklist](PROFESSIONAL_LAB_COVERAGE.md).
 
 ## Breadboard electrical model
 
@@ -68,6 +69,21 @@ The **Arduino rework** tab is independent of the ordinary breadboard save. It lo
 Completion requires diagnosis, replacement, a soldered joint, sensor evidence, fresh solver current, and low J2 continuity resistance. Export/import uses a versioned mission JSON file. **Open in schematic studio** copies the translated circuit into a new schematic project; existing saved projects are not overwritten.
 
 The mission does not simulate heat transfer, solder alloy/wetting, fumes, ESD physics, optical microscopy, AVR execution, or calibrated DHT11/HC-SR04 measurements.
+
+## KADA 878D and 8586 thermal rework
+
+The **Hot-air & microscope** tab reuses the mouse-indicator cold-joint and failed-LED repair circuits. These missions add station behavior; they do not create new fault data or replace the existing verifier.
+
+- **KADA 878D / mouse indicator:** select the powered diagnostic, isolate power, complete ESD/heat/fume/clamp interlocks, open the board, inspect the target with zoom and focus, diagnose **Cold joint**, apply hot-air pulses, desolder, replace, reflow, cool, restore power, and verify.
+- **8586 / failed LED lamp:** use the same inspection and safety sequence, then remove and replace the component, use the iron with enabled **0.8 mm solder wire**, cool, restore power, and verify a fresh solve.
+
+Hot air defaults to **260 °C and 80% airflow**; the educational envelope is 150–400 °C. Iron defaults to **320 °C** with a declared 250–400 °C envelope and optional solder feed. Nozzle distance is 5–25 mm. Different station coefficients produce different heating/cooling responses; higher airflow and closer standoff increase coupling in the model. Cooling is time-based and does not require an arbitrary number of clicks.
+
+The deterministic model integrates exposure into joint, air, and iron temperatures. Heat above the declared threshold sets a damage state and prevents verification; unsafe tools, missing evidence, incorrect diagnosis, open joints, missing solder, wrong orientation, and unsafe power are rejected without completing the mission. A separate fresh solver verification must pass before the mission can be marked verified. Scores reward diagnosis, thermal safety, replacement, and verification.
+
+The SVG scene shows the source, resistor, LED, target pads, heat glow, airflow, station, and microscope. Numerical readouts and the evidence/score panels expose the same state. Export/import is a versioned JSON mission file; **Open in schematic studio** copies the mission circuit to a new schematic project without overwriting saved projects.
+
+These are educational first-order thermal models, **not manufacturer specifications or physical rework qualification**. They do not simulate calibrated convection, solder alloy/wetting, optical physics, fumes, ESD damage, or physical component damage. Real soldering, ESD, batteries, mains, and power supplies require qualified supervision and suitable equipment.
 
 ## Firmware model and board profiles
 
@@ -147,9 +163,10 @@ The professional workspaces use separate local-storage keys:
 eml:professional-breadboard-v1
 eml:professional-firmware-v1
 eml:professional-rework-v1
+eml:professional-thermal-v1
 ```
 
-The breadboard stores a version-1 board object with board size and placements. Firmware drafts, environmental controls, and the selected board profile use their own validated draft shape; invalid saved code falls back safely to the working example. The rework mission stores its versioned board and progress and can be exported/imported as JSON. Invalid rework saves are ignored rather than partially restored. Component-drill controls are intentionally local to the drill panel.
+The breadboard stores a version-1 board object with board size and placements. Firmware drafts, environmental controls, and the selected board profile use their own validated draft shape; invalid saved code falls back safely to the working example. The rework mission stores its versioned board and progress and can be exported/imported as JSON. Invalid rework saves are ignored rather than partially restored. The thermal workspace stores its selected station/mission and versioned progress; invalid thermal saves are ignored. Component-drill controls are intentionally local to the drill panel.
 
 These keys are independent of existing project files and the full-lab backup format `electronics-master-lab-full-backup`, schema `1`. **Open in schematic studio** explicitly copies the translated circuit into the existing editor under a new circuit ID and clears the current saved-project reference. Existing saved projects are not overwritten; choosing **Save project** stores the handoff as a new project.
 
@@ -176,7 +193,7 @@ Run the focused checks with:
 ```bash
 npm run typecheck
 npx vitest run src/lab src/sim/solver.test.ts --reporter=dot
-npx playwright test tests/browser/professional-lab.spec.ts tests/browser/rework.spec.ts tests/browser/component-drills.spec.ts tests/browser/instruments.spec.ts --workers=1
+npx playwright test tests/browser/professional-lab.spec.ts tests/browser/rework.spec.ts tests/browser/thermal-rework.spec.ts tests/browser/component-drills.spec.ts tests/browser/instruments.spec.ts --workers=1
 ```
 
-The final local run passed **33 unit-test files / 291 tests**, TypeScript, the production build, and **38/38 tracked browser tests**, including offline `file://` startup/save/restore. `unzip -t` also passed for the five-file Windows ZIP; its current path, size, and SHA-256 are recorded in [README.md](../README.md). Local Linux browser testing is not a claim of physical Windows execution, remote CI success, calibrated hardware validation, or physical repair qualification.
+The final local run passed **34 unit-test files / 298 tests**, TypeScript, the production build (106 modules), and **41/41 tracked browser tests**, including both thermal missions and offline `file://` startup/save/restore. `unzip -t` also passed for the five-file Windows ZIP; its current path, size, and SHA-256 are recorded in [README.md](../README.md). Local Linux browser testing is not a claim of physical Windows execution, remote CI success, calibrated hardware validation, or physical repair qualification.

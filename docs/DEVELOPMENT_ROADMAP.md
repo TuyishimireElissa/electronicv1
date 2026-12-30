@@ -3,7 +3,7 @@
 ## Current checkpoint
 
 - Branch: `arena/a6221a08-electronicv1`.
-- Current milestone: professional Virtual lab audit, Arduino rework, board-profile validation, component drills, documentation reconciliation, and portable-release verification.
+- Current milestone: professional Virtual lab audit, Arduino/thermal rework, board-profile validation, component drills, documentation reconciliation, and portable-release verification.
 - The original Workshop, Free bench, saved-project format, and schema-1 full-lab backup are preserved.
 
 The catalogue is an audit of behavior, not a claim that every requested hardware item is simulated. Planned entries remain reference-only until their interactive behavior and tests exist.
@@ -15,13 +15,14 @@ The catalogue is an audit of behavior, not a claim that every requested hardware
 - [x] Translate breadboard placements into the existing solver and support solver-backed meter measurements, placement, orientation, probes, and versioned import/export.
 - [x] Add the guided dark-LED repair mission with evidence, replacement, failed verification while the fault remains, and passing verification after repair.
 - [x] Add the Arduino Uno rework mission with PH1/115-in-1 enforcement, isolation and safety interlocks, microscope/meter evidence, desoldering, tweezers placement, solder feed/temperature checks, and fresh solver verification.
+- [x] Add KADA 878D and 8586 behavioral rework missions with temperature, airflow, standoff, heating/cooling, safe handling, microscope zoom/focus, replacement/reflow, scoring, persistent progress, and existing repair verification.
 - [x] Add a restricted behavioral Arduino-like firmware interpreter, code editor, serial monitor, GPIO/analog/PWM/timers/interrupts, and Wire/SPI event traces.
 - [x] Add eight declared board profiles with board-specific GPIO/PWM/analog maps, ESP8266 aliases, ADC saturation, and unsupported-pin errors; no compiled AVR/ESP32 emulation is claimed.
 - [x] Add environmental controls and working DHT11-style and HC-SR04-style serial examples.
 - [x] Add selected component drills for peripherals, DC motor/driver behavior, MB102/buck/boost equations, generic PC compatibility, and RJ45 continuity repair.
 - [x] Verify eight educational logic-analyzer channels and thresholded CSV export; the 24 MHz hardware sample-rate claim remains unvalidated.
 - [x] Replace proportional current-limit voltage jumps with a bounded solver search and add numerical/browser regressions for a nonlinear LED load.
-- [x] Audit the searchable catalogue to **111 entries: 8 functional, 42 behavioral, 61 planned**, with verification metadata and an item-by-item generated checklist.
+- [x] Audit the searchable catalogue to **111 entries: 8 functional, 44 behavioral, 59 planned**, with verification metadata and an item-by-item generated checklist.
 - [x] Reconcile the professional lab, modeling, coverage, README, and Windows-release documentation with implemented behavior and limitations.
 
 ## Next systematic slices
@@ -50,8 +51,8 @@ The catalogue is an audit of behavior, not a claim that every requested hardware
 
 ### 4. Complete the tool and measurement cabinet
 
-- Implement exact KADA 878D++ and 8586 hot-air/temperature workflows, including airflow and convection models, before marking either station behavioral.
-- Implement a standalone inspection-microscope instrument if required; the mission microscope is already behavioral but has no zoom/optical model.
+- Validate the behavioral KADA 878D/8586 models against exact manufacturer datasheets and physical calibration before claiming manufacturer-specific accuracy. Their current thermal, airflow, damage, and safety behavior is educational and locally tested only.
+- Implement a standalone inspection-microscope instrument if required; the mission microscope now has behavioral zoom/focus controls but no calibrated optical model.
 - Validate a real 24 MHz eight-channel analyzer acquisition model before claiming its hardware sample rate.
 - Add component-specific models only after datasheet references and analytical tests are available.
 - Preserve the existing oscilloscope, generator, multimeter, logic analyzer, LCR, counter, thermal, tester, and Bode workflows.
@@ -72,7 +73,7 @@ npm test -- --reporter=dot
 npm run build
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1
 npm run release:windows
-unzip -t release/Electronics-Master-Lab-1.1.0-windows.zip
+unzip -t release/Electronics-Master-Lab-1.2.0-windows.zip
 ```
 
 The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. `release:windows` also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported. The tracked offline-release spec builds the package and opens it from `file://` with browser networking disabled.
@@ -89,4 +90,4 @@ If a tool-call limit interrupts this work:
 4. Preserve the Workshop, Free bench, solver, saved-project format, and schema-1 full-lab backup.
 5. Resume with the next unchecked slice above. Keep planned catalogue entries labelled **P** until their interactive behavior and tests exist.
 6. Re-run focused tests after edits, then the full unit/browser/build/package checks before committing completed work.
-7. Professional storage keys are `eml:professional-breadboard-v1`, `eml:professional-firmware-v1`, and `eml:professional-rework-v1`. Component-drill controls are local panel state. Existing project and backup formats must remain compatible.
+7. Professional storage keys are `eml:professional-breadboard-v1`, `eml:professional-firmware-v1`, `eml:professional-rework-v1`, and `eml:professional-thermal-v1`. Component-drill controls are local panel state. Existing project and backup formats must remain compatible.

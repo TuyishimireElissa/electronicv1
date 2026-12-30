@@ -4,7 +4,7 @@ Last reviewed: 2026-12-30. This document describes the educational models in
 `src/sim/`; it is not a manufacturer datasheet or a certification-grade SPICE
 reference.
 
-The professional breadboard, isolated LED forward test, Arduino rework mission, behavioral firmware/profile models, and component drills are documented separately in [PROFESSIONAL_LAB.md](PROFESSIONAL_LAB.md). Their educational mappings and limitations are not manufacturer-specific sensor, AVR, ESP32, or calibrated-instrument models.
+The professional breadboard, isolated LED forward test, Arduino and thermal rework missions, behavioral firmware/profile models, and component drills are documented separately in [PROFESSIONAL_LAB.md](PROFESSIONAL_LAB.md). Their educational mappings and limitations are not manufacturer-specific sensor, AVR, ESP32, thermal-station, or calibrated-instrument models.
 
 ## Numerical validation contract
 
@@ -214,8 +214,22 @@ The Arduino mission translates its breadboard placements into the existing MNA
 circuit. J2 continuity and source current come from a fresh solve; an open
 circuit is presented as OL when resistance exceeds the documented open
 threshold. Completion also requires the declared tool, diagnosis, replacement,
-solder, sensor, and safety states. The mission does not model physical solder
+solder, sensor, and safety states. The Arduino mission does not model physical solder
 flow, heat transfer, ESD, optical inspection, or AVR execution.
+
+### Thermal rework model
+
+The KADA 878D and 8586 missions reuse their mission netlists and the existing
+repair verifier. Station controls update deterministic first-order thermal
+state rather than executing a fluid/solder physics simulation. Temperature,
+airflow, nozzle standoff, exposure duration, cooling, tool selection, safety
+interlocks, inspection evidence, orientation, replacement, and damage are
+separate validated state. The browser suite exercises both complete player
+workflows and reload persistence; the model suite also checks station control
+ranges and cooling. The SVG thermal scene is visualization, not a physical
+measurement source. Solder alloy/wetting, calibrated convection, fumes, ESD
+physics, optical inspection, and hardware repair qualification remain outside
+the model.
 
 ### Component drill equations
 
