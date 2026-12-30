@@ -4,6 +4,8 @@ Last reviewed: 2026-12-30. This document describes the educational models in
 `src/sim/`; it is not a manufacturer datasheet or a certification-grade SPICE
 reference.
 
+The professional breadboard, isolated LED forward test, and behavioral firmware models are documented separately in [PROFESSIONAL_LAB.md](PROFESSIONAL_LAB.md). Their educational mappings and limitations are not manufacturer-specific sensor, AVR, ESP32, or calibrated-instrument models.
+
 ## Numerical validation contract
 
 The tests in `src/sim/` compare solver output with independent equations or

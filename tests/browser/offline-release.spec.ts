@@ -12,6 +12,10 @@ test('portable offline HTML starts and saves a project without a server', async 
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(offlineHtml).href);
   await expect(page.locator('.workshop-page')).toBeVisible();
+  await nav(page, 'Virtual lab');
+  await expect(page.locator('[data-hole-id]')).toHaveCount(830);
+  await page.locator('.professional-tabs button').filter({ hasText: 'Firmware & sensors' }).click();
+  await expect(page.getByRole('textbox', { name: 'Firmware code' })).toBeVisible();
   await nav(page, 'Library');
   const projectCard = page.locator('.project-card').filter({ hasText: 'Loaded voltage divider' }).first();
   await projectCard.getByRole('button', { name: 'Open in studio' }).click();

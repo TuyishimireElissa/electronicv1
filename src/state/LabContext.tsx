@@ -11,7 +11,7 @@ import { createDefaultCircuit } from '../data/projects';
 import { APP_VERSION } from '../version';
 import { currentFullLabBackup, restoreFullLabBackup } from './backup';
 
-export type Route = 'workshop' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
+export type Route = 'workshop' | 'lab' | 'studio' | 'instruments' | 'repairs' | 'academy' | 'library' | 'progress' | 'settings';
 export type MissionMode = 'career' | 'practice';
 type CircuitAction =
   | { type: 'update'; updater: (circuit: Circuit) => Circuit; record: boolean }
@@ -44,7 +44,7 @@ interface LabContextValue {
   navigate: (route: Route) => void;
   circuit: Circuit;
   updateCircuit: (updater: (circuit: Circuit) => Circuit, record?: boolean) => void;
-  replaceCircuit: (circuit: Circuit) => void;
+  replaceCircuit: (circuit: Circuit, options?: { clearProject?: boolean }) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -193,7 +193,8 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const updateCircuit = useCallback((updater: (circuit: Circuit) => Circuit, record = true) => {
     dispatch({ type: 'update', updater, record });
   }, []);
-  const replaceCircuit = useCallback((next: Circuit) => {
+  const replaceCircuit = useCallback((next: Circuit, options?: { clearProject?: boolean }) => {
+    if (options?.clearProject) setCurrentProjectId(null);
     const cloned = cloneCircuit(next);
     try { localStorage.setItem('eml:current', JSON.stringify(cloned)); } catch { /* storage can be unavailable */ }
     // Loading a new bench or project ends any old repair session. startMission

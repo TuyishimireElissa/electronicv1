@@ -5,6 +5,7 @@ import { IconButton, LevelBadge } from './ui';
 
 const nav: { id: Route; label: string; icon: IconName }[] = [
   { id: 'workshop', label: 'Workshop', icon: 'workshop' },
+  { id: 'lab', label: 'Virtual lab', icon: 'chip' },
   { id: 'studio', label: 'Circuit studio', icon: 'circuit' },
   { id: 'instruments', label: 'Instruments', icon: 'instrument' },
   { id: 'repairs', label: 'Repair missions', icon: 'repair' },
@@ -24,7 +25,7 @@ export function TopBar() {
       <span className="brand-type"><strong>ELECTRONICS</strong><span>MASTER LAB</span></span>
     </div>
     <nav id="main-navigation" className={`main-nav ${menuOpen ? 'main-nav-open' : ''}`} aria-label="Main navigation">
-      {nav.map((item) => <button key={item.id} className={route === item.id ? 'active' : ''} onClick={() => { navigate(item.id); setMenuOpen(false); }}><Icon name={item.icon} size={16} /><span>{item.label}</span></button>)}
+      {nav.map((item) => <button key={item.id} aria-label={item.label} title={item.label} className={route === item.id ? 'active' : ''} onClick={() => { navigate(item.id); setMenuOpen(false); }}><Icon name={item.icon} size={16} /><span>{item.label}</span></button>)}
     </nav>
     <div className="topbar-actions">
       <LevelBadge xp={profile.xp} />
