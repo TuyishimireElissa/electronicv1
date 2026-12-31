@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_BOARDS } from '../pcb/samples';
 import { buildBoardScene } from './scene';
+import { restInstrument } from './bench';
 import { PcbBench3D, pickTargets, webgl2Available } from './PcbBench3D';
 
 const led = () => SAMPLE_BOARDS.find((item) => item.id === 'led-card')!.create();
@@ -19,7 +20,25 @@ describe('PcbBench3D', () => {
     // jsdom does not provide WebGL, so the component must take its fallback route and never call three.js.
     expect(webgl2Available()).toBe(false);
     const onPick = vi.fn();
-    render(<PcbBench3D board={led()} probeA={null} probeB={null} activeProbe="a" onPick={onPick} meterMode="dcv" onMeterModeChange={vi.fn()} />);
+    const board = led();
+    const reading = { value: Number.NaN, unit: 'V', label: 'Lead check', warning: 'x', status: 'lead' as const };
+    render(
+      <PcbBench3D
+        board={board}
+        probeA={null}
+        probeB={null}
+        activeProbe="a"
+        onPick={onPick}
+        onProbeContact={vi.fn()}
+        onActiveProbeChange={vi.fn()}
+        meterMode="dcv"
+        onMeterModeChange={vi.fn()}
+        instrument={restInstrument(board)}
+        onInstrumentChange={vi.fn()}
+        reading={reading}
+        onResetInstrument={vi.fn()}
+      />,
+    );
     expect(screen.getByTestId('pcb-bench3d-unsupported')).toHaveTextContent('3D bench needs WebGL 2');
     expect(screen.getByRole('status')).toHaveTextContent('2D board view');
     expect(onPick).not.toHaveBeenCalled();

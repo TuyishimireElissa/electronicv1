@@ -5,7 +5,8 @@ import { SAMPLE_BOARDS } from '../pcb/samples';
 import { usePcbBoard, usePcbPowerState, usePcbProbes, usePcbSolution, setPcbBoard, setPcbProbe, setPcbSupplyConnected, dischargePcbStorage } from '../pcb/store';
 import { POWER_STATUS_LABEL, boardHasStorage, powerStatus } from '../pcb/power';
 import { injectFault, clearFaults, nextFaultId, replaceComponent, resolveFault } from '../pcb/repair';
-import { PCB_METER_MODES, readPcb, type PcbMeterMode, type ReadOptions } from '../pcb/measure';
+import { PCB_METER_MODES, type PcbMeterMode, type ReadOptions } from '../pcb/measure';
+import { readMeter } from '../pcb/meterLeads';
 import { missionById } from '../pcb/missions';
 import { hydratePcbMission, notePcbMissionInspection, recordPcbMissionReading, setPcbMissionSupply, usePcbMissionStore } from '../pcb/missionStore';
 import { PcbMissionPanel } from './PcbMissionPanel';
@@ -18,6 +19,7 @@ import type { CopperLayer, PcbBoard } from '../pcb/model';
 import type { PcbFault } from '../pcb/faults';
 import { PcbBoardView } from './PcbBoardView';
 import { PcbBench3D } from '../pcb3d/PcbBench3D';
+import { plugSocket, restInstrument, type InstrumentState } from '../pcb3d/bench';
 import './pcb.css';
 
 /**
@@ -39,6 +41,8 @@ export function PcbWorkspace() {
   const probes = usePcbProbes();
   const [view3d, setView3d] = useState(false);
   const [activeProbe, setActiveProbe] = useState<'a' | 'b'>('a');
+  /** Physical instrument state: meter pose, lead plugs and free probe tips. Session state, like the probes. */
+  const [instrument, setInstrument] = useState<InstrumentState>(() => restInstrument(board));
   const missionStore = usePcbMissionStore();
   // Bench and mission share one power state. Passive meter modes are allowed only when the board is isolated.
   const power = usePcbPowerState();
@@ -83,7 +87,11 @@ export function PcbWorkspace() {
   const options = useMemo(() => elementOptions(board), [board]);
   const candidates = useMemo(() => faultCandidates(board), [board]);
   const info = selected ? describeElement(board, compiled, simulation, selected) : null;
-  const reading = readPcb(board, compiled, simulation, meterMode, probes.a, probes.b, readOptions);
+  // The reading is computed from the same state the bench shows: plug sockets, probe contacts, mode and power.
+  const reading = readMeter(board, compiled, simulation, meterMode, {
+    a: { socket: plugSocket(instrument.plugs.a), contact: probes.a },
+    b: { socket: plugSocket(instrument.plugs.b), contact: probes.b },
+  }, readOptions);
   const trace = probes.a && probes.b ? traceConnection(compiled, probes.a, probes.b) : null;
   const nameOf = (id: string | undefined) => (id ? compiled.connectivity.nets.find((net) => net.id === id)?.name ?? id : '—');
   const elementName = (element: string | null) => (element ? describeElement(board, compiled, simulation, element)?.title ?? element : 'none');
@@ -130,8 +138,27 @@ export function PcbWorkspace() {
     setNotice(`Loaded ${next.name}.`);
   };
 
+  /** Sets a probe's contact from the bench or the 2D board. Connecting a probe also clears its free tip position. */
+  const connectProbe = (which: 'a' | 'b', element: string | null) => {
+    setPcbProbe(which, element);
+    if (element) setInstrument((previous) => ({ ...previous, tips: { ...previous.tips, [which]: null } }));
+  };
+  const resetInstrument = () => {
+    setInstrument(restInstrument(board));
+    setPcbProbe('a', null);
+    setPcbProbe('b', null);
+    setMeterMode('dcv');
+    setActiveProbe('a');
+    setNotice('Instrument reset: red lead in VΩ, black lead in COM, probes lifted, meter at its rest position, function DC volts.');
+  };
   const recordMeterReading = () => {
     if (!probes.a || !probes.b) { setNotice('Place both probes first.'); return; }
+    // A lead or probe problem is not a measurement, so it is not recorded. An engine refusal (for example resistance on an
+    // energised board) is recorded as a refused attempt, as before: the mission counts it.
+    if (reading.status === 'lead' || reading.status === 'contact') {
+      setNotice(`No reading to record: ${reading.warning ?? 'check the leads and probes.'}`);
+      return;
+    }
     const result = recordPcbMissionReading({ mode: meterMode, a: probes.a, b: probes.b, value: reading.value, unit: reading.unit, open: reading.value === Infinity, warning: reading.warning }, new Date().toISOString());
     setNotice(result.message);
   };
@@ -179,7 +206,21 @@ export function PcbWorkspace() {
             <Button size="small" variant={activeProbe === 'b' ? 'primary' : 'ghost'} aria-pressed={activeProbe === 'b'} onClick={() => setActiveProbe('b')}>Probe B</Button>
           </>}
         </div>
-        {view3d ? <PcbBench3D board={board} probeA={probes.a} probeB={probes.b} activeProbe={activeProbe} onPick={(id) => setPcbProbe(activeProbe, id)} meterMode={meterMode} onMeterModeChange={setMeterMode} /> : <PcbBoardView
+        {view3d ? <PcbBench3D
+          board={board}
+          probeA={probes.a}
+          probeB={probes.b}
+          activeProbe={activeProbe}
+          onPick={(id) => connectProbe(activeProbe, id)}
+          onProbeContact={connectProbe}
+          onActiveProbeChange={setActiveProbe}
+          meterMode={meterMode}
+          onMeterModeChange={setMeterMode}
+          instrument={instrument}
+          onInstrumentChange={setInstrument}
+          reading={reading}
+          onResetInstrument={resetInstrument}
+        /> : <PcbBoardView
           board={board}
           compiled={compiled}
           layers={layers}
@@ -224,8 +265,8 @@ export function PcbWorkspace() {
             {info.notes.map((note) => <p key={note} className="pcb-note">{note}</p>)}
           </dl> : <p className="pcb-note">Click the board or choose an element to inspect it.</p>}
           <div className="pcb-probe-row">
-            <Button size="small" variant="ghost" disabled={!selected} onClick={() => selected && setPcbProbe('a', selected)}>Set probe A</Button>
-            <Button size="small" variant="ghost" disabled={!selected} onClick={() => selected && setPcbProbe('b', selected)}>Set probe B</Button>
+            <Button size="small" variant="ghost" disabled={!selected} onClick={() => selected && connectProbe('a', selected)}>Set probe A</Button>
+            <Button size="small" variant="ghost" disabled={!selected} onClick={() => selected && connectProbe('b', selected)}>Set probe B</Button>
             <Button size="small" variant="ghost" onClick={() => { setPcbProbe('a', null); setPcbProbe('b', null); }}>Clear probes</Button>
           </div>
           <p className="pcb-note">Probe A: {elementName(probes.a)} · Probe B: {elementName(probes.b)}</p>
