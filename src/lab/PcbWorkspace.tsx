@@ -1,0 +1,260 @@
+import { useMemo, useState } from 'react';
+import { Badge, Button } from '../components/ui';
+import { Icon } from '../components/Icon';
+import { SAMPLE_BOARDS } from '../pcb/samples';
+import { usePcbBoard, usePcbProbes, usePcbSolution, setPcbBoard, setPcbProbe } from '../pcb/store';
+import { injectFault, clearFaults, nextFaultId, replaceComponent, resolveFault } from '../pcb/repair';
+import { PCB_METER_MODES, readPcb, type PcbMeterMode } from '../pcb/measure';
+import { traceConnection } from '../pcb/trace';
+import {
+  bridgeDraft, describeElement, elementOptions, faultCandidates, faultKindLabel, faultLocationLabel, formatMeasurement,
+  PCB_INSTRUMENTS, SIMULATED_LABEL, type FaultDraft,
+} from '../pcb/inspect';
+import type { CopperLayer, PcbBoard } from '../pcb/model';
+import type { PcbFault } from '../pcb/faults';
+import { PcbBoardView } from './PcbBoardView';
+import './pcb.css';
+
+/**
+ * PCB workspace in the Virtual lab. The board is one shared model: its copper, parts and faults are
+ * compiled to the solver, and every reading here comes from that solved board. Faults are stored
+ * on the board, so removing one restores the design exactly. Readings are simulated, not
+ * hardware-validated.
+ */
+
+type ViewMode = 'both' | 'top' | 'bottom';
+const VIEW_LAYERS: Record<ViewMode, CopperLayer[]> = { both: ['F.Cu', 'B.Cu'], top: ['F.Cu'], bottom: ['B.Cu'] };
+const VIEW_LABEL: Record<ViewMode, string> = { both: 'Both layers', top: 'Top (F.Cu)', bottom: 'Bottom (B.Cu)' };
+
+const sameBoard = (a: PcbBoard, b: PcbBoard) => JSON.stringify(a) === JSON.stringify(b);
+
+export function PcbWorkspace() {
+  const board = usePcbBoard();
+  const { compiled, simulation, error } = usePcbSolution();
+  const probes = usePcbProbes();
+  const [viewMode, setViewMode] = useState<ViewMode>('both');
+  const [showSilk, setShowSilk] = useState(true);
+  const [showZones, setShowZones] = useState(true);
+  const [showFaults, setShowFaults] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [meterMode, setMeterMode] = useState<PcbMeterMode>('dcv');
+  const [candidateKey, setCandidateKey] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingSample, setPendingSample] = useState<string | null>(null);
+
+  const layers = VIEW_LAYERS[viewMode];
+  const options = useMemo(() => elementOptions(board), [board]);
+  const candidates = useMemo(() => faultCandidates(board), [board]);
+  const info = selected ? describeElement(board, compiled, simulation, selected) : null;
+  const reading = readPcb(board, compiled, simulation, meterMode, probes.a, probes.b);
+  const trace = probes.a && probes.b ? traceConnection(compiled, probes.a, probes.b) : null;
+  const nameOf = (id: string | undefined) => (id ? compiled.connectivity.nets.find((net) => net.id === id)?.name ?? id : '—');
+  const elementName = (element: string | null) => (element ? describeElement(board, compiled, simulation, element)?.title ?? element : 'none');
+
+  const applyDraft = (draft: FaultDraft) => {
+    const result = injectFault(board, { ...draft, id: nextFaultId(board) } as PcbFault);
+    if (result.error) { setNotice(result.error); return; }
+    setPcbBoard(result.board);
+    setNotice(`Added ${nextFaultId(board)}: ${faultKindLabel({ ...draft, id: 'x' } as PcbFault)} at ${faultLocationLabel(board, { ...draft, id: 'x' } as PcbFault)}.`);
+  };
+  const injectCandidate = () => {
+    const candidate = candidates.find((item) => item.key === candidateKey);
+    if (!candidate) { setNotice('Choose a fault first.'); return; }
+    applyDraft(candidate.draft);
+  };
+  const bridge = (kind: 'solder-bridge' | 'copper-short') => {
+    const result = bridgeDraft(board, probes.a, probes.b, kind);
+    if (!result.draft) { setNotice(result.reason); return; }
+    applyDraft(result.draft);
+  };
+  const removeFault = (fault: PcbFault) => {
+    setPcbBoard(resolveFault(board, fault.id));
+    setNotice(`Removed ${fault.id}. The design is restored for that fault.`);
+  };
+  const fitPart = (componentId: string) => {
+    const next = replaceComponent(board, componentId);
+    setPcbBoard(next);
+    setNotice(`Fitted a correct ${componentId}. Faults on that part are cleared.`);
+  };
+  const restoreDesign = () => {
+    setPcbBoard(clearFaults(board));
+    setNotice('Design restored: all faults removed.');
+  };
+  const loadSample = (id: string) => {
+    const sample = SAMPLE_BOARDS.find((item) => item.id === id);
+    if (!sample) return;
+    const next = sample.create();
+    if (!sameBoard(board, next) && pendingSample !== id) { setPendingSample(id); return; }
+    setPendingSample(null);
+    setPcbBoard(next);
+    setPcbProbe('a', null);
+    setPcbProbe('b', null);
+    setSelected(null);
+    setNotice(`Loaded ${next.name}.`);
+  };
+
+  const traceFaults = trace?.throughFaults.map((id) => board.faults.find((fault) => fault.id === id)).filter((fault): fault is PcbFault => Boolean(fault)) ?? [];
+  const activeStatus = (fault: PcbFault) => compiled.faults.find((status) => status.faultId === fault.id);
+
+  return <section className="pcb-workspace" aria-label="PCB workspace">
+    <div className="lab-section-heading">
+      <div>
+        <span className="eyebrow">PCB WORKSPACE · PHYSICAL BOARD AND ITS ELECTRICAL MODEL</span>
+        <h2>{board.name}</h2>
+        <p>{board.description}</p>
+      </div>
+      <div className="pcb-badges">
+        <Badge tone="accent">{SIMULATED_LABEL}</Badge>
+        <Badge tone="warning">Not hardware-validated</Badge>
+      </div>
+    </div>
+
+    {error && <div className="pcb-alert" role="alert"><Icon name="warning" size={15} /> The board solver could not solve this board: {error}. Readings are unavailable until the board is fixed.</div>}
+    {notice && <div className="pcb-notice" role="status">{notice}</div>}
+    {compiled.diagnostics.length > 0 && <ul className="pcb-diagnostics" aria-label="Connectivity diagnostics">{compiled.diagnostics.map((item) => <li key={item}>{item}</li>)}</ul>}
+
+    <div className="pcb-grid">
+      <div className="pcb-main">
+        <div className="pcb-toolbar" role="group" aria-label="View">
+          <label>Layers
+            <select value={viewMode} onChange={(event) => setViewMode(event.target.value as ViewMode)}>
+              {(Object.keys(VIEW_LABEL) as ViewMode[]).map((mode) => <option key={mode} value={mode}>{VIEW_LABEL[mode]}</option>)}
+            </select>
+          </label>
+          <label className="pcb-check"><input type="checkbox" checked={showSilk} onChange={(event) => setShowSilk(event.target.checked)} /> Silkscreen</label>
+          <label className="pcb-check"><input type="checkbox" checked={showZones} onChange={(event) => setShowZones(event.target.checked)} /> Zones</label>
+          <label className="pcb-check"><input type="checkbox" checked={showFaults} onChange={(event) => setShowFaults(event.target.checked)} /> Fault marks</label>
+          <label className="pcb-check"><input type="checkbox" checked={showLabels} onChange={(event) => setShowLabels(event.target.checked)} /> Reference labels</label>
+        </div>
+        <PcbBoardView
+          board={board}
+          compiled={compiled}
+          layers={layers}
+          showSilk={showSilk}
+          showZones={showZones}
+          showFaults={showFaults}
+          showLabels={showLabels}
+          selected={selected}
+          probeA={probes.a}
+          probeB={probes.b}
+          tracePath={trace?.copperPath ?? []}
+          onSelect={setSelected}
+        />
+
+        <div className="pcb-panel pcb-instruments" aria-label="Instrument status for this board">
+          <h3>Instruments on this board</h3>
+          <ul>
+            {PCB_INSTRUMENTS.map((instrument) => <li key={instrument.id} data-instrument={instrument.id}>
+              <strong>{instrument.label}</strong> <Badge tone={instrument.status === 'routed' ? 'success' : 'neutral'}>{instrument.status === 'routed' ? 'Reads this board' : 'Not supported here'}</Badge>
+              <span>{instrument.note}</span>
+            </li>)}
+          </ul>
+        </div>
+      </div>
+
+      <aside className="pcb-side">
+        <div className="pcb-panel">
+          <h3>Element</h3>
+          <label className="pcb-field">Choose an element
+            <select aria-label="Choose an element" value={selected ?? ''} onChange={(event) => setSelected(event.target.value || null)}>
+              <option value="">None selected</option>
+              {(['Pads', 'Tracks', 'Vias', 'Zones'] as const).map((group) => <optgroup key={group} label={group}>
+                {options.filter((option) => option.group === group).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </optgroup>)}
+            </select>
+          </label>
+          {info ? <dl className="pcb-facts" data-testid="element-info">
+            <dt>Name</dt><dd>{info.title}</dd>
+            <dt>Kind</dt><dd>{info.kind}</dd>
+            <dt>Net</dt><dd>{info.net ?? 'no copper'}</dd>
+            {info.details.map((detail) => <div key={detail.label}><dt>{detail.label}</dt><dd>{detail.value}</dd></div>)}
+            {info.notes.map((note) => <p key={note} className="pcb-note">{note}</p>)}
+          </dl> : <p className="pcb-note">Click the board or choose an element to inspect it.</p>}
+          <div className="pcb-probe-row">
+            <Button size="small" variant="ghost" disabled={!selected} onClick={() => selected && setPcbProbe('a', selected)}>Set probe A</Button>
+            <Button size="small" variant="ghost" disabled={!selected} onClick={() => selected && setPcbProbe('b', selected)}>Set probe B</Button>
+            <Button size="small" variant="ghost" onClick={() => { setPcbProbe('a', null); setPcbProbe('b', null); }}>Clear probes</Button>
+          </div>
+          <p className="pcb-note">Probe A: {elementName(probes.a)} · Probe B: {elementName(probes.b)}</p>
+        </div>
+
+        <div className="pcb-panel" aria-label="Board meter">
+          <h3>Board meter</h3>
+          <label className="pcb-field">Function
+            <select value={meterMode} onChange={(event) => setMeterMode(event.target.value as PcbMeterMode)}>
+              {PCB_METER_MODES.map((mode) => <option key={mode.id} value={mode.id}>{mode.label}</option>)}
+            </select>
+          </label>
+          <div className="pcb-reading" data-testid="pcb-reading">
+            <strong>{formatMeasurement(reading.value, reading.unit)}</strong>
+            <span>{reading.label}{reading.netA && reading.netB ? ` · ${reading.netA} to ${reading.netB}` : ''}</span>
+            {reading.warning && <small>{reading.warning}</small>}
+            <small>{SIMULATED_LABEL}</small>
+          </div>
+        </div>
+
+        <div className="pcb-panel" aria-label="Trace between probes">
+          <h3>Trace A to B</h3>
+          {trace ? <>
+            <p data-testid="trace-result">{trace.message}</p>
+            {traceFaults.length > 0 && <ul>{traceFaults.map((fault) => <li key={fault.id}>{faultKindLabel(fault)}: {faultLocationLabel(board, fault)}</li>)}</ul>}
+            {trace.copperPath.length > 0 && <p className="pcb-note">Copper path: {trace.copperPath.map((element) => describeElement(board, compiled, simulation, element)?.title ?? element).join(' → ')}</p>}
+          </> : <p className="pcb-note">Set both probes to trace a connection between two points.</p>}
+        </div>
+
+        <div className="pcb-panel" aria-label="Faults on this board">
+          <h3>Faults</h3>
+          {board.faults.length === 0 && <p className="pcb-note">No faults. The board is the designed circuit.</p>}
+          {board.faults.length > 0 && <ul className="pcb-fault-list">
+            {board.faults.map((fault) => {
+              const status = activeStatus(fault);
+              const componentId = 'componentId' in fault ? fault.componentId : null;
+              return <li key={fault.id} data-fault={fault.id}>
+                <div><strong>{fault.id}</strong> {faultKindLabel(fault)} · {faultLocationLabel(board, fault)}</div>
+                <Badge tone={status?.active ? 'danger' : 'neutral'}>{status?.active ? 'Active' : 'No effect'}</Badge>
+                {status && !status.active && status.reason && <small>{status.reason}</small>}
+                <div className="pcb-fault-actions">
+                  <Button size="small" variant="ghost" icon="reset" onClick={() => removeFault(fault)}>Remove fault</Button>
+                  {componentId && <Button size="small" variant="ghost" onClick={() => fitPart(componentId)}>Fit correct part</Button>}
+                </div>
+              </li>;
+            })}
+          </ul>}
+          {board.faults.length > 0 && <Button size="small" variant="ghost" onClick={restoreDesign}>Restore design (remove all faults)</Button>}
+        </div>
+
+        <div className="pcb-panel" aria-label="Add a practice fault">
+          <h3>Add a practice fault</h3>
+          <label className="pcb-field">Fault
+            <select value={candidateKey} onChange={(event) => setCandidateKey(event.target.value)} aria-label="Fault to add">
+              <option value="">Choose a fault</option>
+              {(['Tracks', 'Vias', 'Parts', 'Pads'] as const).map((group) => <optgroup key={group} label={group}>
+                {candidates.filter((candidate) => candidate.group === group).map((candidate) => <option key={candidate.key} value={candidate.key}>{candidate.label}</option>)}
+              </optgroup>)}
+            </select>
+          </label>
+          <Button size="small" onClick={injectCandidate} disabled={!candidateKey}>Add fault</Button>
+          <div className="pcb-probe-row">
+            <Button size="small" variant="ghost" onClick={() => bridge('solder-bridge')} disabled={!probes.a || !probes.b}>Solder bridge A↔B</Button>
+            <Button size="small" variant="ghost" onClick={() => bridge('copper-short')} disabled={!probes.a || !probes.b}>Copper short A↔B</Button>
+          </div>
+          <p className="pcb-note">Faults are stored on the board, not drawn as decoration. Each one changes the electrical model the solver receives.</p>
+        </div>
+
+        <div className="pcb-panel" aria-label="Sample boards">
+          <h3>Sample boards</h3>
+          <div className="pcb-probe-row">
+            {SAMPLE_BOARDS.map((sample) => <Button key={sample.id} size="small" variant="ghost" onClick={() => loadSample(sample.id)}>Load {sample.create().name}</Button>)}
+          </div>
+          {pendingSample && <div className="pcb-confirm" role="alertdialog" aria-label="Confirm board replacement">
+            <p>Loading a sample replaces the current board and its faults. Continue?</p>
+            <Button size="small" variant="danger" onClick={() => loadSample(pendingSample)}>Replace board</Button>
+            <Button size="small" variant="ghost" onClick={() => setPendingSample(null)}>Keep current board</Button>
+          </div>}
+          <p className="pcb-note">The board is saved in this browser and survives a reload. The full-lab backup does not include the PCB board yet.</p>
+        </div>
+      </aside>
+    </div>
+  </section>;
+}

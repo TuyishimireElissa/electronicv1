@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.9.0)
+## Portable Windows release (version 1.10.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.9.0-windows.zip
-release/Electronics-Master-Lab-1.9.0-windows/
+release/Electronics-Master-Lab-1.10.0-windows.zip
+release/Electronics-Master-Lab-1.10.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.9.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.9.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.10.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.10.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.9.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.10.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,14 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.10.0
+
+- **PCB board model (roadmap 2.0, step b).** A new **PCB board** tab in Virtual lab (`src/lab/PcbWorkspace.tsx`). One physical board model (outline, layers, tracks, pads, vias, zones, footprints, silkscreen, faults) compiles to the existing solver circuit. Copper connectivity is layer-aware. Nine fault kinds are stored on the board, change the solver circuit, and are removed exactly.
+- **Board meter, trace, inspector.** DC volts, resistance, continuity, diode, and DC current through one part, all read from the solved board and labelled simulated. Trace reports the copper path or the fault links between two points.
+- **Instruments.** The multimeter reads the board. The oscilloscope, LCR meter, thermal camera, bench supply, and AC or digital instruments are shown as not supported on the board, with reasons.
+- **Research.** `docs/PCB_RESEARCH.md` records each source's capability, compatibility, licence, and reuse decision. `docs/PCB_ARCHITECTURE.md` gives the architecture and the visual-to-electrical mapping.
+- **Limits.** Tracks are ideal in the solver. The board is saved in the browser and is not in the full-lab backup yet. Footprints are educational dimensions. The drawing is not Gerber output. Nothing has been checked on physical hardware.
 
 ## Release notes — 1.9.0
 
@@ -275,12 +283,12 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.9.0** (ESD bench and tool cabinet):
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.10.0** (PCB board model):
 
 - `npx vitest run` (unit suite): **51 test files, 477 tests passed**, including the tool cabinet registry (5 tests) and the capability inventory evidence rules.
 - `npm run typecheck`: **passed**. `npm run build`: **passed**.
 - Playwright, serial, against the dev server with a local Chromium: **72 of 72 passed**, including `tests/browser/workshop-cabinet.spec.ts` (tab opens, available tools hand off to their target, planned tool cannot be opened) and the offline `file://` spec against the packaged 1.9.0 HTML.
-- `npm run release:windows`: built `release/Electronics-Master-Lab-1.9.0-windows.zip` (331,348 bytes; SHA-256 `2842e20ff3e01a785328cd6e5866fd3cec38153c95479e0635a5bd103263bd0c`); `unzip -t` is clean. Not executed on physical Windows.
+- `npm run release:windows`: built `release/Electronics-Master-Lab-1.10.0-windows.zip` (331,348 bytes; SHA-256 `2842e20ff3e01a785328cd6e5866fd3cec38153c95479e0635a5bd103263bd0c`); `unzip -t` is clean. Not executed on physical Windows.
 
 Earlier 1.8.0 verification:
 

@@ -150,7 +150,7 @@ The master inventory is `src/lab/capabilityInventory.ts`, generated into `docs/C
 
 Step 1 is done in 1.8.0: the bench power supply, LCR meter and thermal camera read the board; the function generator, logic analyzer, frequency counter, component tester and Bode plot are labelled studio-only with reasons (`src/lab/instrumentBench.ts`).
 
-Step (a) is done in 1.9.0 (see the next section). Next, in order: (b) add a PCB model with real tracks and a fault-injection layer shared by the solver; (c) build the low-voltage repair mission on that model; (d) add board AC or transient support only if the board gains timed parts.
+Step (a) is done in 1.9.0 (see the next section). Step (b) is done in 1.10.0 (see the PCB section below). Next, in order: (c) build the low-voltage repair mission on that model; (d) add board AC or transient support only if the board gains timed parts.
 
 ## ESD bench and tool cabinet (1.9.0)
 
@@ -162,4 +162,31 @@ The Virtual lab has a new **ESD bench & cabinet** tab (`src/lab/WorkshopCabinet.
 - Tests: `src/lab/toolCabinet.test.ts` (5 unit tests: unique ids and groups, priority tools available, targets resolve, planned tools have no target, limits stated) and `tests/browser/workshop-cabinet.spec.ts` (tab opens, instrument hand-off, lab hand-off, planned tool disabled).
 - The inventory item `esd-mat-storage-cabinet` moved from planned to **partial** in `src/lab/capabilityInventory.ts`.
 
-Next in the roadmap order: (b) the PCB model with real tracks and a fault-injection layer shared by the solver, then (c) the low-voltage repair mission built on it, then (d) board AC or transient support only if timed parts are added.
+The PCB inspection tool stays **planned** in this cabinet: the PCB board now exists (see 1.10.0), but this cabinet entry was not re-pointed in this step, so it still has no open action. Next in the roadmap order: (c) the low-voltage repair mission built on the PCB model, then (d) board AC or transient support only if timed parts are added.
+
+## PCB board model (1.10.0, step b)
+
+**Done and tested** (inventory items are in `src/lab/capabilityInventory.ts`):
+
+- Physical board model with layers, tracks, pads, through-hole and SMD footprints, plated vias, zones, silkscreen, and placement and rotation. `src/pcb/model.ts`, `footprints.ts`, `samples.ts`. Item `pcb-board-model`.
+- Layer-aware copper connectivity and nets. `src/pcb/connectivity.ts`. Item `pcb-copper-connectivity`.
+- Compilation of the board to the existing solver circuit, with no change to the solver. `src/pcb/compile.ts`.
+- Nine fault kinds stored as data on real elements, each with a visible mark, a measurable change, removal that restores the design exactly, and a repair that fits the correct part. `src/pcb/faults.ts`, `repair.ts`. Item `pcb-fault-injection`.
+- Trace across copper and fault links. `src/pcb/trace.ts`. Item `pcb-trace`.
+- Board multimeter: DC volts, resistance, continuity, diode, and DC current through one part. Item `pcb-meter-board`.
+- PCB workspace in Virtual lab, with zoom, pan, layers, selection, inspector, probes, trace, faults, and instrument status. `src/lab/PcbWorkspace.tsx`, `PcbBoardView.tsx`. Item `pcb-workspace-ui`.
+- Board saved in the browser with confirmed sample replacement. `src/pcb/store.ts`. Item `pcb-persistence`.
+- Footprint geometry is **modelled**, not IPC-derived. Item `pcb-footprints`.
+
+**Verified by:** unit tests in `src/pcb/` (analytical checks, one per fault kind, exact recovery, trace, meter, hit-testing, persistence) and 3 browser specs in `tests/browser/pcb-workspace.spec.ts`.
+
+**Partial or not done:**
+
+- Track resistance is not in the solver. Tracks are ideal, and the inspector shows a material estimate only. Item `pcb-track-resistance` is **planned**.
+- Oscilloscope, LCR meter, and thermal camera on the board are **planned**, and the board says so. Items `pcb-oscilloscope`, `pcb-lcr-board`, `pcb-thermal-board`.
+- The full-lab backup does not include the PCB board.
+- Gerber export and KiCad or Fritzing import are **planned** (`pcb-gerber-export`, `pcb-kicad-import`).
+
+**Research:** `docs/PCB_RESEARCH.md`. **Architecture and mapping:** `docs/PCB_ARCHITECTURE.md`.
+
+**Next:** step (c), the low-voltage repair mission. It uses this model, and it is not started in 1.10.0.

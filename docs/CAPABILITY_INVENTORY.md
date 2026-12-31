@@ -4,7 +4,7 @@ Generated from `src/lab/capabilityInventory.ts` by `scripts/generate-capability-
 
 Status meanings: **functional** = interaction works and a test file covers it; **modelled** = a tested solver, behavioural, or analytic model, not a physical equivalent; **partial** = some of the item works, the limitation says what is missing; **planned** = not implemented, no test claims.
 
-Totals: 41 items · functional 8 · modelled 16 · partial 8 · planned 9. **No item is marked validated** against hardware, datasheets, or physical instruments.
+Totals: 55 items · functional 15 · modelled 17 · partial 8 · planned 15. **No item is marked validated** against hardware, datasheets, or physical instruments.
 
 ## A. Electronics fundamentals
 
@@ -97,6 +97,25 @@ Totals: 41 items · functional 8 · modelled 16 · partial 8 · planned 9. **No 
 | `academy-missions-linked` | Academy lessons and missions linked to the workbench | partial | beginner | yes | yes | yes | `tests/browser/academy.spec.ts`<br>`tests/browser/practical-assessment.spec.ts` | Lessons exist; the full objectives, equipment, and completion-criteria structure is not applied to every practical lesson. |
 | `repair-mission-low-voltage-pcb` | End-to-end repair of a low-voltage PCB with several faults | planned | intermediate | yes | no | no | — | Not implemented. This is the next major milestone after the shared bench and the PCB model. |
 
+## L. PCB and board-level construction
+
+| Item | Title | Status | Level | Researched | Implemented | Tested | Tests | Limitations |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `pcb-board-model` | PCB board model: outline, layers, tracks, pads, vias, zones, silkscreen | functional | intermediate | yes | yes | yes | `src/pcb/connectivity.test.ts`<br>`src/pcb/solver.test.ts`<br>`tests/browser/pcb-workspace.spec.ts` | Rectangular outline, two copper layers, through-hole and top-only SMD pads, plated vias, rectangular and polygon zones. No blind or buried vias, no solder paste, no drill files, no manufacturing rules. Two sample boards only. |
+| `pcb-copper-connectivity` | Copper connectivity: tracks, layer-aware vias, zones, pads, opens and shorts | functional | intermediate | yes | yes | yes | `src/pcb/connectivity.test.ts`<br>`src/pcb/solver.test.ts` | Copper is joined by geometric overlap on a shared layer, with a 0.3 mm tolerance. The solver receives ideal copper: track resistance is not added to the circuit (see pcb-track-resistance). |
+| `pcb-fault-injection` | Board fault injection and exact recovery (open, crack, bridge, short, damaged via, missing, wrong value, damaged part, lifted pad) | functional | intermediate | yes | yes | yes | `src/pcb/solver.test.ts`<br>`src/pcb/inspect.test.ts`<br>`tests/browser/pcb-workspace.spec.ts` | Each fault changes the solver circuit and is removed exactly. Electrical values are behavioural: a crack is a fixed resistor, a bridge is a fixed low-ohm link. No failure physics, no time-dependent damage, no thermal stress. |
+| `pcb-trace` | Terminal-to-terminal trace across copper and fault links | functional | beginner | yes | yes | yes | `src/pcb/solver.test.ts`<br>`tests/browser/pcb-workspace.spec.ts` | Reports the copper path, or the fault links that join two nets. It does not trace through components, and it does not measure continuity physically. |
+| `pcb-meter-board` | Multimeter on the PCB board: DC volts, resistance, continuity, diode, DC current through one part | functional | intermediate | yes | yes | yes | `src/pcb/solver.test.ts`<br>`src/pcb/inspect.test.ts`<br>`tests/browser/pcb-workspace.spec.ts` | Simulated DC readings from the board solver, labelled as simulated. The diode mode reads every path connected to the probes, as the studio meter does. Current is read only through one part with probes on its two pads. No AC, no meter loading or tolerance model. |
+| `pcb-workspace-ui` | PCB workspace in Virtual lab: zoom, pan, select, layers, inspector | functional | beginner | yes | yes | yes | `src/pcb/hitTest.test.ts`<br>`tests/browser/pcb-workspace.spec.ts` | Plain SVG, schematic-style drawing in millimetres. Not a manufacturing plot and not Gerber output. Element choice is also available as a list for keyboard users. Not tested on a physical touch device. |
+| `pcb-persistence` | PCB board saved in the browser, with confirmed sample replacement | functional | beginner | yes | yes | yes | `src/pcb/solver.test.ts`<br>`tests/browser/pcb-workspace.spec.ts` | The board and its faults are saved under eml:pcb-workspace-v1. The full-lab backup does not include the PCB board yet. Probe choices are session state and are not saved. |
+| `pcb-footprints` | Footprint library: axial, SMD 0805, 5 mm LED, two-pin header, test point | modelled | intermediate | yes | yes | yes | `src/pcb/geometry.test.ts` | Educational dimensions chosen for this model, not IPC-7351 land patterns and not taken from any library. Five footprints only. |
+| `pcb-oscilloscope` | Oscilloscope on the PCB board (waveforms) | planned | advanced | yes | no | no | — | Not built. The board solver has no time-domain analysis, so the oscilloscope is shown as not supported on the board. |
+| `pcb-thermal-board` | Thermal camera on the PCB board | planned | advanced | yes | no | no | — | Not built. No credible thermal model for copper or parts exists yet, so no thermal image is produced for the board. |
+| `pcb-lcr-board` | LCR meter on the PCB board (impedance, capacitance, inductance) | planned | advanced | yes | no | no | — | Not built. The board has no AC or impedance analysis. |
+| `pcb-track-resistance` | Copper track resistance inside the solver | planned | advanced | yes | no | no | — | Not built. Track resistance is shown as a material estimate in the inspector, but the solver treats copper as ideal, so long or thin tracks do not yet change the reading. |
+| `pcb-gerber-export` | Gerber and drill export for manufacturing | planned | professional | yes | no | no | — | Not built. The Gerber specification is recorded as a possible future export target only. No Gerber compatibility is claimed. |
+| `pcb-kicad-import` | Import of KiCad or Fritzing board files | planned | professional | yes | no | no | — | Not built. Both are design references under their own licences; no library data is bundled, and no import is claimed. |
+
 ## Research references
 
 Each reference is recorded with its licence. Only concepts and public behaviour are used; no third-party source code is copied into this project.
@@ -108,6 +127,13 @@ Each reference is recorded with its licence. Only concepts and public behaviour 
 - `internal`: Project roadmap and design notes (internal record) docs/DEVELOPMENT_ROADMAP.md
 - `rapier`: Rapier physics, Apache-2.0 (candidate for mechanical interaction) https://rapier.rs/docs/
 - `threePhysics`: three.js physics overview, MIT (rendering and physics add-ons) https://threejs.org/manual/pages/physics.html
+- `kicadLicence`: KiCad licence page (primary, fetched): program GPLv3 or later, documentation GPLv3 or later or CC-BY 3.0 or later, libraries CC-BY-SA 4.0. Design reference only; no KiCad code or library data is bundled https://www.kicad.org/about/licenses/
+- `fritzingLicence`: Fritzing parts LICENSE.txt (primary, fetched): graphics and documentation CC-BY-SA 3.0. No part files are bundled https://github.com/fritzing/fritzing-parts/blob/master/LICENSE.txt
+- `threeMit`: three.js LICENSE (primary, fetched): MIT. Not adopted for the PCB view, which is plain SVG https://github.com/mrdoob/three.js/blob/dev/LICENSE
+- `ltspiceLicence`: LTspice licence agreement (excerpt from the primary PDF via search; forbids redistribution and use with excluded open-source licences). External tool only; nothing bundled https://ltspice.analog.com/software/License.pdf
+- `copperResistivity`: Electrical resistivity table, copper 1.68e-8 ohm·m at 20 °C (Wikipedia, secondary; hyperphysics) https://en.wikipedia.org/wiki/Electrical_resistivity_and_conductivity
+- `ipcStandards`: IPC-7351 and IPC-2221 (copyrighted standards). Cited only: no text or tables reproduced; footprint dimensions are our own educational values
+- `gerberSpec`: Ucamco Gerber Layer Format Specification (downloads page, search excerpt; not implemented) https://www.ucamco.com/en/gerber/downloads
 
 ## Adding a discovery
 
