@@ -299,3 +299,13 @@ The **Transistor & MOSFET switch** drill builds this netlist on each change: a s
 - **Limits.** These are generic educational presets. The drill does not model datasheet curves, switching speed, RDS(on), gate charge, body diodes, temperature, package thermal resistance, or ratings. The push button is an ideal closed or open switch with 0.05 Ω closed resistance; it has no bounce.
 
 The advanced challenge uses the BJT base current only. Its pass condition is saturation with `I_B ≤ 1 mA`, and its best passing value is saved under `eml:switch-drill-v1`.
+
+## Instrument bench source (1.6.0)
+
+The Multimeter and Oscilloscope measure one of two circuits, selected in the instrument dock or on the Breadboard workbench:
+
+- **Studio schematic**: the circuit in `LabContext.circuit`, solved once in `LabContext` (default).
+- **Breadboard board**: `breadboardToCircuit` applied to the board in `src/lab/breadboardStore.ts`, solved in DC by `simulateCircuit`.
+
+Both paths use the same solver and the same measurement functions. A breadboard divider (1 kΩ over 1 kΩ across 5 V) reads 2.5 V at its midpoint, which a unit test checks. Editing controls never act on the bench circuit. Probes are cleared when the source changes. Instruments outside the bench (Sources, Bode, LCR, counter, logic, thermal camera, component tester) state in the UI that they measure the studio schematic.
+

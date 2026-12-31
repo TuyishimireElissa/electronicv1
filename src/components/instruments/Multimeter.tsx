@@ -25,8 +25,11 @@ function defaultProbes(circuit: ReturnType<typeof useLab>['circuit']): [Probe | 
 }
 
 export function Multimeter({ compact = false, result }: { compact?: boolean; result?: SimulationResult | null }) {
-  const { circuit, simulation: contextSimulation, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget, settings, notify } = useLab();
-  const simulation = result === undefined ? contextSimulation : result;
+  const { circuit: studioCircuit, benchCircuit, benchSimulation, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget, settings, notify } = useLab();
+  // Instrument rack and dock follow the bench source. A repair panel passing its own result keeps its mission circuit.
+  const followsBench = result === undefined;
+  const circuit = followsBench ? benchCircuit : studioCircuit;
+  const simulation = followsBench ? benchSimulation : result;
   const [mode, setMode] = useState<Mode>('dcv');
   const [rangeIndex, setRangeIndex] = useState(2);
   const [held, setHeld] = useState(false);

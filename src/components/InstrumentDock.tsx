@@ -6,6 +6,10 @@ import { Oscilloscope } from './instruments/Oscilloscope';
 import { BenchPowerSupply, FunctionGenerator } from './instruments/Sources';
 import { ComponentTester, FrequencyCounter, LcrMeter, LogicAnalyzer, ThermalCamera } from './instruments/AdditionalInstruments';
 import { FrequencyResponse } from './instruments/FrequencyResponse';
+import { BenchSourceNote, BenchSourceSwitch } from './instruments/BenchSourceSwitch';
+
+/** Instruments that measure the bench circuit (studio or breadboard). The others still read the studio schematic. */
+const BENCH_INSTRUMENTS = new Set(['multimeter', 'oscilloscope']);
 
 const tabs: { id: string; label: string; short: string; icon: IconName }[] = [
   { id: 'multimeter', label: 'Multimeter', short: 'DMM', icon: 'meter' },
@@ -37,6 +41,7 @@ export function InstrumentDock({ full = false }: { full?: boolean }) {
   return <div className={`instrument-dock ${full ? 'instrument-dock-full' : ''}`}>
     <div className="instrument-tab-strip" role="tablist" aria-label="Virtual instruments">{tabs.map((tab, index) => <button key={tab.id} id={`instrument-tab-${tab.id}`} aria-controls="instrument-panel" role="tab" tabIndex={active.id === tab.id ? 0 : -1} onKeyDown={(event) => onTabKeyDown(event, index)} aria-selected={active.id === tab.id} className={active.id === tab.id ? 'active' : ''} onClick={() => setInstrumentTab(tab.id)} title={tab.label}><Icon name={tab.icon} size={15} /><span>{full ? tab.label : tab.short}</span></button>)}</div>
     <div className="instrument-active" id="instrument-panel" role="tabpanel" aria-labelledby={`instrument-tab-${active.id}`}>
+      {BENCH_INSTRUMENTS.has(active.id) ? <div className="bench-source-bar"><BenchSourceSwitch /><BenchSourceNote /></div> : <p className="bench-source-note" role="status"><strong>Measures the Studio schematic.</strong> This instrument is not yet connected to the breadboard board.</p>}
       {active.id === 'multimeter' && <Multimeter />}
       {active.id === 'oscilloscope' && <Oscilloscope />}
       {active.id === 'generator' && <FunctionGenerator />}

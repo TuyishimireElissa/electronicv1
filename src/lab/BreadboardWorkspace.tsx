@@ -12,21 +12,11 @@ import {
   boardLedEvidence, type BoardPartKind, type BoardPlacement, type BreadboardHole, type BreadboardSize, type BreadboardState,
 } from './breadboard';
 import { LedRepairPanel } from './LedRepairPanel';
+import { useBreadboardBoard, setBreadboardBoard } from './breadboardStore';
+import { BenchSourceSwitch } from '../components/instruments/BenchSourceSwitch';
 
-const STORAGE_KEY = 'eml:professional-breadboard-v1';
 type Tool = 'inspect' | 'probe-a' | 'probe-b';
 type MeterMode = 'dcv' | 'resistance' | 'continuity' | 'diode' | 'current';
-
-function loadBoard(): BreadboardState {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed: unknown = JSON.parse(saved);
-      if (isValidBoardState(parsed)) return parsed;
-    }
-  } catch { /* A damaged optional board save must not block the lab. */ }
-  return createLedBoard();
-}
 
 function placementName(placement: BoardPlacement): string {
   return BOARD_PARTS.find((part) => part.kind === placement.kind)?.label ?? placement.kind;
@@ -39,8 +29,10 @@ function measurementText(measurement: ReturnType<typeof measureBoard>): string {
 }
 
 export function BreadboardWorkspace() {
-  const { replaceCircuit, navigate, notify } = useLab();
-  const [board, setBoard] = useState<BreadboardState>(loadBoard);
+  const { replaceCircuit, navigate, notify, benchSource } = useLab();
+  // The board lives in a shared store so the instrument bench can measure it.
+  const board = useBreadboardBoard();
+  const setBoard = setBreadboardBoard;
   const [activePart, setActivePart] = useState<BoardPartKind | 'inspect'>('inspect');
   const [tool, setTool] = useState<Tool>('inspect');
   const [pendingHole, setPendingHole] = useState<string | null>(null);
@@ -64,9 +56,6 @@ export function BreadboardWorkspace() {
   const ledEvidence = useMemo(() => boardLedEvidence(board), [board]);
   const connectedNets = useMemo(() => new Set(board.placements.flatMap((placement) => placement.holes.map((hole) => holeLookup.get(hole)?.net).filter((net): net is string => Boolean(net)))), [board, holeLookup]);
 
-  useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(board)); } catch { /* Storage can be disabled; the board still works in memory. */ }
-  }, [board]);
   useEffect(() => { if (!holeLookup.has(focusedHole)) setFocusedHole('t-0-0'); }, [focusedHole, holeLookup]);
 
   const focusHole = (id: string) => {
@@ -146,6 +135,7 @@ export function BreadboardWorkspace() {
           <Button size="small" variant="subtle" icon="grid" onClick={() => { setBoard(createLedBoard(board.size)); setSelectedId(null); setPendingHole(null); }}>Load LED example</Button>
           <Button size="small" variant="ghost" icon="trash" onClick={() => { setBoard(emptyBoard(board.size)); setSelectedId(null); setPendingHole(null); }}>Clear board</Button>
           <span className="toolbar-spacer" />
+          <BenchSourceSwitch />
           <button className="icon-tool" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.65, value - 0.15))}><Icon name="minus" size={15}/></button>
           <span>{Math.round(zoom * 100)}%</span>
           <button className="icon-tool" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(1.8, value + 0.15))}><Icon name="plus" size={15}/></button>

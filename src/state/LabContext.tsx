@@ -12,6 +12,8 @@ import { APP_VERSION } from '../version';
 import { currentFullLabBackup, restoreFullLabBackup } from './backup';
 import { MISSION_MAP } from '../data/missions';
 import { caseById } from '../game/diagnosticCases';
+import { useBreadboardBoard } from '../lab/breadboardStore';
+import { loadBenchSource, resolveBenchCircuit, saveBenchSource, type BenchSource } from '../lab/benchSource';
 import {
   BENCH_KEY, activeSession, discardArchive, emptyWorkspaceStore, isArchiveKey, loadArchiveIntoBench, loadIntoBench, loadWorkspaceStore, openMissionSession, restartMissionSession,
   saveWorkspaceStore, setActiveMode, sortedSessions, switchTo, syncActive, WORKSPACE_STORAGE_KEY, type WorkspaceSession, type WorkspaceStore,
@@ -62,6 +64,12 @@ interface LabContextValue {
   viewMode: 'schematic' | 'breadboard';
   setViewMode: (mode: 'schematic' | 'breadboard') => void;
   simulation: SimulationResult | null;
+  /** Instrument bench: the circuit that instruments measure, its DC solution, and any solver error. Editing still uses `circuit`. */
+  benchSource: BenchSource;
+  setBenchSource: (source: BenchSource) => void;
+  benchCircuit: Circuit;
+  benchSimulation: SimulationResult | null;
+  benchError: string | null;
   simulationError: string | null;
   simulating: boolean;
   paused: boolean;
@@ -211,6 +219,21 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [instrumentTab, setInstrumentTab] = useState('multimeter');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastCounter = useRef(0);
+  const [benchSource, setBenchSourceState] = useState<BenchSource>(() => loadBenchSource());
+  const breadboardBoard = useBreadboardBoard();
+  const benchCircuit = useMemo(() => resolveBenchCircuit(benchSource, circuit, breadboardBoard), [benchSource, circuit, breadboardBoard]);
+  const benchSolved = useMemo<{ result: SimulationResult | null; error: string | null }>(() => {
+    if (benchSource === 'studio') return { result: simulation, error: simulationError };
+    try { return { result: simulateCircuit(benchCircuit, { analysis: 'dc' }), error: null }; }
+    catch (error) { return { result: null, error: error instanceof Error ? error.message : 'The breadboard solver could not solve this circuit.' }; }
+  }, [benchSource, benchCircuit, simulation, simulationError]);
+  /** Probes name components of one circuit, so they are cleared when the bench changes to another. */
+  const setBenchSource = useCallback((source: BenchSource) => {
+    setBenchSourceState(source);
+    saveBenchSource(source);
+    setProbeA(null);
+    setProbeB(null);
+  }, []);
   const simulationSequence = useRef(0);
   const pausedRef = useRef(false);
 
@@ -523,14 +546,14 @@ export function LabProvider({ children }: { children: ReactNode }) {
     route, navigate: setRoute, circuit, updateCircuit, replaceCircuit, undo, redo,
     canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     selectedId, selectedIds, selectComponent, selectComponents, viewMode, setViewMode,
-    simulation, simulationError, simulating, paused,
+    simulation, simulationError, simulating, paused, benchSource, setBenchSource, benchCircuit, benchSimulation: benchSolved.result, benchError: benchSolved.error,
     runSimulation, pauseSimulation, resetSimulation: runSimulation,
     projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup,
     profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab,
     missionId, activeMission, missionMode, setMissionMode: changeMissionMode, startMission, exitMission, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget,
     instrumentTab, setInstrumentTab, toast, notify,
     workspace: workspaceView, openWorkspace, discardWorkspace, returnToBench, restartMission,
-  }), [route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, missionMode, changeMissionMode, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo, workspaceView, openWorkspace, discardWorkspace, returnToBench, restartMission]);
+  }), [benchSource, setBenchSource, benchCircuit, benchSolved, route, circuit, history.past.length, history.future.length, selectedId, selectedIds, selectComponent, selectComponents, viewMode, simulation, simulationError, simulating, paused, runSimulation, pauseSimulation, projects, currentProjectId, refreshProjects, saveCurrentProject, loadProject, deleteProject, importProjectText, exportCurrentProject, exportFullBackup, restoreBackup, profile, updateProfile, addXp, awardCareerRepair, settings, updateSettings, progress, updateLessonProgress, completeMission, recordAssessment, resetLab, missionId, activeMission, missionMode, changeMissionMode, startMission, exitMission, probeA, probeB, probeTarget, instrumentTab, toast, notify, updateCircuit, replaceCircuit, undo, redo, workspaceView, openWorkspace, discardWorkspace, returnToBench, restartMission]);
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>;
 }

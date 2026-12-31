@@ -73,7 +73,7 @@ function pathFor(times: number[], start: number, span: number, divisions: number
 }
 
 export function Oscilloscope() {
-  const { circuit } = useLab();
+  const { benchCircuit: circuit } = useLab();
   const svgRef = useRef<SVGSVGElement>(null);
   const [exerciseId, setExerciseId] = useState<string | null>(null);
   const exercise: ScopeExercise | null = exerciseId ? exerciseById(exerciseId) ?? null : null;

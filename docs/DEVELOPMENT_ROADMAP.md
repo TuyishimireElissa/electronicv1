@@ -73,7 +73,7 @@ npm test -- --reporter=dot
 npm run build
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1
 npm run release:windows
-unzip -t release/Electronics-Master-Lab-1.5.0-windows.zip
+unzip -t release/Electronics-Master-Lab-1.6.0-windows.zip
 ```
 
 The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. `release:windows` also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported. The tracked offline-release spec builds the package and opens it from `file://` with browser networking disabled.
@@ -105,3 +105,41 @@ Not yet done from the full workshop request, in suggested order:
 5. **Tools already listed as behavioral** (screwdrivers, tweezers, clamp, desoldering pump, KADA 878D, 8586, microscope) keep their existing bench-scoped models; a unified tool cabinet is not yet built.
 
 Verification commands for the next slice are unchanged: `npm run typecheck`, `npx vitest run`, `npm run build`, the Playwright command in this file, and `npm run release:windows`.
+
+## Workbench 2.0 status (1.6.0)
+
+The 2.0 request has eight phases. This section records what is verified now and what is not. Nothing below is marked done unless a test covers it.
+
+| Phase | Status | Evidence |
+| --- | --- | --- |
+| 0. Verify repository and reported state | Done | Remote, branch, commit, and clean-tree checks. The handover counts were stale (1.5.0 tree: 440 unit tests, 67 browser tests). |
+| 1. Functionality coverage audit | Partial | Shared-state map below. The per-item audit table is not complete. |
+| 2. Unified workbench (ESD bench, mat, storage, cabinet, tools) | Partial | Only the shared breadboard bench is done (1.6.0). Multimeter and Oscilloscope measure the breadboard board or the studio schematic. Not built: ESD bench, cabinet, zoom and camera, probe contact on real test points, screwdriver, tweezers, microscope, soldering, desoldering, hot-air, logic analyzer, and component tester in one scene. |
+| 3. Complete repair experience | Not started | Existing repair missions and diagnostic cases are unchanged from 1.4.0 and 1.5.0. |
+| 4. Simulation foundation | Partial | DC and transient solver, measurements, and analytic tests exist. Tolerances, uncertainty, and a shared fault-injection layer are not built. |
+| 5. Embedded training | Not started | Existing firmware and peripheral bench models are behavioural. ESP32 and ESP8266 remain planned. |
+| 6. Academy and missions linked to the workbench | Not started | |
+| 7. QA | In progress | At 1.6.0: typecheck, 450 unit tests, production build, 69 browser tests. Windows execution, hardware validation, and calibrated accuracy are not claimed. |
+| 8. Documentation and release | In progress | README, roadmap, and modelling notes updated for 1.6.0. Coverage matrix not regenerated for this slice. |
+
+### Shared state map (Phase 1, partial)
+
+- **Breadboard board** (`src/lab/breadboardStore.ts`): shared by the Breadboard workbench and by the instrument bench when the Breadboard source is selected.
+- **Studio circuit** (`LabContext.circuit`): the schematic, saved projects, lessons, and repair missions use it. Editing controls act on it.
+- **Bench circuit** (`LabContext.benchCircuit` and `benchSimulation`): the studio circuit or the breadboard circuit, chosen by `eml:bench-source-v1`. The Multimeter and Oscilloscope read it.
+- **Explicit results**: the repair panels and the diagnostic case panel pass their own result to the Multimeter. Oscilloscope exercises use their own circuit.
+- **Not yet shared**: Sources, Bode plot, LCR meter, frequency counter, logic analyzer, thermal camera, component tester, and the workshop tool cabinet read the studio circuit.
+
+### Main architectural limits
+
+- The solver runs once for the studio circuit and once for the breadboard bench. No single netlist serves every tool.
+- Breadboard connectivity comes from the hole model in `src/lab/breadboard.ts`. Contact resistance and wire resistance are not modelled.
+- The breadboard workbench keeps its own probe state (its `probeA` and `probeB`), separate from the dock probes.
+
+### Next slices (in order)
+
+1. Complete the Phase 1 audit table for every catalogue item, using the coverage matrix status definitions.
+2. Route the remaining instruments (Sources, Bode, LCR, counter, logic) through the bench circuit, or label them as studio-only where that is the honest answer.
+3. Add probe contact on real breadboard holes for the dock multimeter.
+4. Build the workbench scene (ESD bench, storage, tool cabinet) and the tool interactions, one tool at a time, each with a test.
+5. Build one complete low-voltage repair mission only after items 1 to 4.

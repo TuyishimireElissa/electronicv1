@@ -275,3 +275,16 @@
   .professional-footer { align-items: flex-start; flex-wrap: wrap; }
   .professional-footer > span { flex-basis: calc(100% - 25px); }
 }
+
+/* Measurement source switch (1.6.0): Studio schematic or Breadboard board. */
+.bench-source-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.bench-source-bar .bench-source-note { margin: 0; flex: 1 1 260px; }
+.bench-source-switch { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bench-source-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
+.bench-source-switch button { border: 1px solid var(--line); background: var(--panel-soft); color: var(--text-soft); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.bench-source-switch button:hover { border-color: var(--accent); color: var(--text); }
+.bench-source-switch button.active, .bench-source-switch button[aria-checked="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--text); font-weight: 600; }
+.bench-source-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bench-source-note { color: var(--text-soft); font-size: 0.84rem; line-height: 1.4; }
+.bench-source-note strong { color: var(--text); }
+.breadboard-toolbar .bench-source-switch { margin-left: 4px; }
