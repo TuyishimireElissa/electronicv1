@@ -4,6 +4,7 @@ import { CAPABILITY_INVENTORY, countByStatus, inventoryDomains } from './capabil
 // Vite resolves these globs at build and test time, so the test needs no Node file APIs.
 const existingFiles = new Set([
   ...Object.keys(import.meta.glob('/src/**/*.test.ts')),
+  ...Object.keys(import.meta.glob('/src/**/*.test.tsx')),
   ...Object.keys(import.meta.glob('/tests/browser/*.spec.ts')),
 ]);
 const generatedDoc = import.meta.glob('/docs/CAPABILITY_INVENTORY.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;

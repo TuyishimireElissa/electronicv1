@@ -422,3 +422,10 @@ diode are refused while the board is energised or charged), and a second board: 
 repair mission. Multi-fault missions, reversed polarity, research for domains D–H and Rwanda requirements, and the 1.13.0 release
 are not done. See `docs/DEVELOPMENT_ROADMAP.md` for the status of each part. The simulation is software only. No physical Windows run,
 hardware validation or physical repair qualification is claimed.
+
+## Cycle 2 (unreleased): 3D bench preview and technology register
+
+- **3D PCB bench (preview):** on the PCB board tab, switch to **3D bench (preview)** to see the board model in WebGL 2. Click a pad, via or track to set probe A or B, or use the keyboard list. Probes and readings use the same store as the 2D board. Requires WebGL 2; without it the 2D board is used. Components are simplified boxes.
+- **Documentation:** `docs/MASTER_TECHNOLOGY_REGISTER.md` (every technology, its verification and decision), `docs/ENGINEERING_ARCHITECTURE.md`, `docs/INTEGRATION_ROADMAP.md`, `docs/ASSET_AND_LICENCE_REGISTER.md`, `docs/architecture/decisions/` (ADRs 0001–0006), and the proof of concept in `docs/architecture/proofs/three-bundle-poc/`.
+- **Dependency:** `three` 0.188.0 (MIT, pinned) and `@types/three` 0.188.0 (dev). The offline HTML is larger as a result.
+- **Not yet:** a physical multimeter, bench supply, board holder, repair tools and a complete repair workflow (see the integration roadmap). Version 1.12.0 remains the last release; this cycle is not released.

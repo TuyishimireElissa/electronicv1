@@ -17,6 +17,7 @@ import {
 import type { CopperLayer, PcbBoard } from '../pcb/model';
 import type { PcbFault } from '../pcb/faults';
 import { PcbBoardView } from './PcbBoardView';
+import { PcbBench3D } from '../pcb3d/PcbBench3D';
 import './pcb.css';
 
 /**
@@ -36,6 +37,8 @@ export function PcbWorkspace() {
   const board = usePcbBoard();
   const { compiled, simulation, error } = usePcbSolution();
   const probes = usePcbProbes();
+  const [view3d, setView3d] = useState(false);
+  const [activeProbe, setActiveProbe] = useState<'a' | 'b'>('a');
   const missionStore = usePcbMissionStore();
   // Bench and mission share one power state. Passive meter modes are allowed only when the board is isolated.
   const power = usePcbPowerState();
@@ -168,7 +171,15 @@ export function PcbWorkspace() {
           {!activeRun && <label className="pcb-check"><input type="checkbox" checked={showFaults} onChange={(event) => setShowFaults(event.target.checked)} /> Fault marks</label>}
           <label className="pcb-check"><input type="checkbox" checked={showLabels} onChange={(event) => setShowLabels(event.target.checked)} /> Reference labels</label>
         </div>
-        <PcbBoardView
+        <div className="pcb-view-switch" role="group" aria-label="Board view">
+          <Button size="small" variant={view3d ? 'ghost' : 'primary'} aria-pressed={!view3d} onClick={() => setView3d(false)}>2D board</Button>
+          <Button size="small" variant={view3d ? 'primary' : 'ghost'} aria-pressed={view3d} onClick={() => setView3d(true)}>3D bench (preview)</Button>
+          {view3d && <>
+            <Button size="small" variant={activeProbe === 'a' ? 'primary' : 'ghost'} aria-pressed={activeProbe === 'a'} onClick={() => setActiveProbe('a')}>Probe A</Button>
+            <Button size="small" variant={activeProbe === 'b' ? 'primary' : 'ghost'} aria-pressed={activeProbe === 'b'} onClick={() => setActiveProbe('b')}>Probe B</Button>
+          </>}
+        </div>
+        {view3d ? <PcbBench3D board={board} probeA={probes.a} probeB={probes.b} activeProbe={activeProbe} onPick={(id) => setPcbProbe(activeProbe, id)} /> : <PcbBoardView
           board={board}
           compiled={compiled}
           layers={layers}
@@ -181,7 +192,7 @@ export function PcbWorkspace() {
           probeB={probes.b}
           tracePath={trace?.copperPath ?? []}
           onSelect={select}
-        />
+        />}
 
         <div className="pcb-panel pcb-instruments" aria-label="Instrument status for this board">
           <h3>Instruments on this board</h3>

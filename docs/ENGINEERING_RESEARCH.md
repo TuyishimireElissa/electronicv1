@@ -56,3 +56,50 @@ assumptions.
 
 The transistor board added in 1.13.0 uses the library's NPN model. Its source is the project's own model documentation
 (`src/sim/library.ts`), not an external datasheet, so it is recorded as an internal source.
+
+## Cycle 2: technology programme research (access date 2026-12-30)
+
+Facts are labelled **Verified** (read from a registry, a licence file, an official listing or a tested run), **Secondary** (a search excerpt or third-party page, not checked against the primary), **Proposal** (a design choice) or **Assumption** (a value taken for the model, not from a source).
+
+### Verified facts
+
+| Fact | Source and access | Status |
+| --- | --- | --- |
+| three.js 0.188.0 is MIT | npm registry (`npm view three`) and GitHub licence API `mrdoob/three.js`, 2026-12-30 | Verified |
+| React Three Fiber 9.8.2 is MIT, peer `react >=19 <19.4` | npm registry and GitHub licence API `pmndrs/react-three-fiber`, 2026-12-30 | Verified |
+| Babylon.js 9.40.0 is Apache-2.0 | npm registry and GitHub licence API `BabylonJS/Babylon.js`, 2026-12-30 | Verified |
+| Rapier 0.21.0 is Apache-2.0 | npm registry `@dimforge/rapier3d-compat` and GitHub `dimforge/rapier.js`, 2026-12-30 | Verified |
+| ngspice licence is "Modified BSD" (per-file exceptions apply) | ngspice COPYING, GitHub `ngspice/ngspice`, 2026-12-30 | Verified |
+| Renode is MIT | Renode LICENSE, GitHub `renode/renode`, 2026-12-30 | Verified |
+| QEMU emulator is GPL-2.0; firmware files separately licensed | QEMU LICENSE, GitHub `qemu/qemu`, 2026-12-30 | Verified |
+| OpenPLC v3 is GPL-3.0 | GitHub licence API `thiagoralves/OpenPLC_v3`, 2026-12-30 | Verified |
+| pvlib-python and NREL SAM are BSD-3-Clause | GitHub licence API, 2026-12-30 | Verified |
+| Renode, Emscripten, Zephyr, FreeRTOS, PlatformIO, Draco, meshoptimizer, Dexie, Webots, Gazebo, ROS 2 `rclcpp` licences | GitHub licence API or LICENSE file, 2026-12-30 | Verified (see master register) |
+| WebGPU shipped: Chrome and Edge 113 (Windows), Firefox 141 (Windows), Safari 26 (Apple) | gpuweb wiki "Implementation Status" (Oct 2026 revision in result); web.dev "WebGPU is now supported in major browsers", 25 Nov 2025 | Secondary for the exact versions; the gpuweb wiki is the primary tracker |
+| A `file://` page cannot fetch a relative GLB in the tested Chromium | Proof of concept, `docs/architecture/proofs/three-bundle-poc/` | Verified (one browser build) |
+
+### Rwanda electrical and safety requirements
+
+| Item | Source and access | Status |
+| --- | --- | --- |
+| RS 565-1:2011, Electrical wiring of premises, Part 1: Low-voltage installations | Rwanda Standards Board compulsory standards booklet: `https://www.rsb.gov.rw/fileadmin/user_upload/footer_files/Compulsory-mandatory_stds_booklet.pdf` (search excerpt, 2026-12-30) | Secondary (official listing, excerpt) |
+| The RSB web store lists "RS 116-1: 2011 Electrical wiring of premises, Part 1" with a matching description | RSB store `https://portal.rsb.gov.rw/webstore_view.php?i=NDY0MzhGQmtOd1ozQTNw` (search excerpt, 2026-12-30) | **Conflict** on the number (RS 565-1 vs RS 116-1). Action: confirm with RSB before citing a number. |
+| RS 474-1:2011, power installations above 1 kV, common rules | Copy of RURA regulation text (Scribd, 2026-12-30) | Secondary |
+| RURA Regulation 002/EL/ENERGY/RURA/2012, Electrical Installations Regulations (permit classes; installations must comply with the RS standards named) | Scribd copy `https://www.scribd.com/document/497631103/Electrical-Installations-Regulations` (2026-12-30) | Secondary; primary RURA copy not located |
+| Compulsory IEC items listed in the RSB booklet (IEC 60364 series, IEC 60269-1 fuses, IEC 61643-11 surge devices, IEC 60227 cables, IEC 60884 plugs) | RSB booklet excerpt (2026-12-30) | Secondary (listing only; standards not read) |
+
+Not used: a commercial engineering blog (Certitude Engineering, `cert-eng.com`) claims altitude derating for Kigali, a 20–25 % transformer margin attributed to REG, and AFSEC coordination. These are not supported by a primary source in this cycle and are **not** used in any product text.
+
+### Proposals
+
+- Virtual-only treatment of mains, household AC and high-energy DC (ADR 0006). The product will not give live-work instructions.
+- Each learning page that cites a Rwandan requirement will show the source, the number as found, and the conflict note where one exists.
+
+### Assumptions
+
+- Kigali altitude and climate effects on equipment are not modelled. No source has been checked for them in this cycle.
+- Board sizes, track widths and component body sizes in the 3D bench are educational proportions, not catalogue dimensions.
+
+### Domains D–H (status)
+
+Domains D (embedded), E (computer hardware), F (DC, batteries, solar, AC, household, UPS, drives), G (industrial and PLC) and H (advanced) were **not researched in depth** in cycle 2. The master register records a candidate list and marks unverified items NV. No domain in D–H is claimed as implemented.

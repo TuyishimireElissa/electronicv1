@@ -89,3 +89,34 @@
   .pcb-score-table { font-size: 0.78rem; }
   .pcb-score-table th:nth-child(3), .pcb-score-table td:nth-child(3) { white-space: normal; }
 }
+
+/* 3D bench preview: a fixed, responsive height so the board is readable on desktop and phone. */
+.pcb-bench3d-view {
+  width: 100%;
+  height: clamp(280px, 52vh, 460px);
+  min-height: 280px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #151a21;
+}
+
+.pcb-bench3d-view canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.pcb-view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pcb-bench3d-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}

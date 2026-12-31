@@ -263,3 +263,12 @@ Not done in this cycle (honest status):
   were fetched for this step, and no new source is recorded in `docs/ENGINEERING_RESEARCH.md` for it.
 - **Unified architecture document, visual interaction and curriculum (Parts 7–9)**: not done in this cycle.
 - **Windows portable release for 1.13.0 (Part 12)**: not built. No version bump has been made.
+
+## Cycle 2: technology programme (unreleased, version still 1.12.0)
+
+Status and evidence are in `docs/INTEGRATION_ROADMAP.md`. Summary:
+
+- **Done:** recovery bundle and baseline (typecheck 0, Vitest 707 before this cycle's additions); technology register with licence checks; six ADRs; proof of concept for three.js against React Three Fiber and for GLB over `file://`; the 3D PCB bench preview (`src/pcb3d/`) with 14 unit tests and 4 browser tests.
+- **Measured:** three.js adds about 142 kB gzip to the main JavaScript; the offline release HTML grew from 1,316,190 to 1,893,707 bytes.
+- **Open:** physical multimeter, bench supply, board holder, repair tools, the complete repair workflow, room and navigation, sound, lower-performance mode, Windows performance budget, accessibility audit, reference engine comparison, asset pipeline, domains 5–24.
+- **Open from 1.13.0 (unchanged):** generalised board and mission definitions, multi-fault missions, polarity fault (only if consistent across solver, compile and measurement), research domains D–H, Rwanda requirement sources (conflict on the standard number to be resolved with RSB), and the version bump (not made; the release is not claimed).
