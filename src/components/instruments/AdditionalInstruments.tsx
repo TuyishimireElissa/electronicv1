@@ -7,6 +7,8 @@ import { getComponentCurrent, getComponentVoltage, simulateCircuit } from '../..
 import type { Probe } from '../../sim/types';
 import { Icon } from '../Icon';
 import { Badge, Button, Field } from '../ui';
+import { useBreadboardBoard, useBoardProbes } from '../../lab/breadboardStore';
+import { boardProbePair } from '../../lab/benchProbes';
 
 function signalLabel(key: string): string {
   const [kind, id] = key.split(':');
@@ -44,22 +46,32 @@ export function LogicAnalyzer() {
 }
 
 export function LcrMeter() {
-  const { circuit, probeA, probeB, setProbeA, setProbeB, notify } = useLab();
+  const { circuit: studioCircuit, benchCircuit, benchSource, probeA: studioA, probeB: studioB, setProbeA, setProbeB, notify } = useLab();
+  // On the breadboard bench the probes are board holes, mapped to circuit probes; the selectors are replaced by a status line.
+  const onBoard = benchSource === 'breadboard';
+  const board = useBreadboardBoard();
+  const boardProbes = useBoardProbes();
+  const circuit = onBoard ? benchCircuit : studioCircuit;
+  const boardPair = useMemo(() => boardProbePair(board, benchCircuit, boardProbes.a, boardProbes.b), [board, benchCircuit, boardProbes]);
+  const probeA = onBoard ? boardPair.a : studioA;
+  const probeB = onBoard ? boardPair.b : studioB;
   const [frequency, setFrequency] = useState(1000);
   const [result, setResult] = useState<LcrMeasurement | null>(null);
   const options = useMemo(() => probeOptions(circuit), [circuit]);
   useEffect(() => {
+    if (onBoard) return;
     const validA = probeA && options.some((option) => probeKey(option.probe) === probeKey(probeA));
     const validB = probeB && options.some((option) => probeKey(option.probe) === probeKey(probeB));
     if (!validA && (probeA || options[0])) setProbeA(options[0]?.probe ?? null);
     if (!validB && (probeB || options.at(-1))) setProbeB(options.at(-1)?.probe ?? null);
-  }, [options, probeA, probeB, setProbeA, setProbeB]);
+  }, [onBoard, options, probeA, probeB, setProbeA, setProbeB]);
   useEffect(() => { setResult(null); }, [circuit, probeA, probeB, frequency]);
   const measure = () => {
-    if (!probeA || !probeB) { notify('Select both LCR probes first.', 'error'); return; }
+    if (!probeA || !probeB) { notify(onBoard ? 'Place both LCR probes on the Breadboard workbench first.' : 'Select both LCR probes first.', 'error'); return; }
     setResult(measureImpedance(circuit, probeA, probeB, frequency));
   };
-  return <div className="instrument lcr-meter"><div className="instrument-heading"><div><span className="eyebrow">VIRTUAL INSTRUMENT · 06</span><h2>LCR meter</h2></div><Badge tone="accent">AC IMPEDANCE</Badge></div><div className="probe-row"><Field label="Probe A"><select value={probeA ? probeKey(probeA) : ''} onChange={(event) => setProbeA(parseProbe(event.target.value) ?? null)}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><Field label="Probe B"><select value={probeB ? probeKey(probeB) : ''} onChange={(event) => setProbeB(parseProbe(event.target.value) ?? null)}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field></div><div className="lcr-controls"><Field label="Test frequency (Hz)"><input type="number" min="1" max="10000000" value={frequency} onChange={(event) => setFrequency(Number(event.target.value))} /></Field><Button variant="primary" icon="tester" onClick={measure}>Measure impedance</Button></div>{result ? <><div className="lcr-primary"><span>|Z|</span><strong>{Number.isFinite(result.value) ? formatEngineering(result.value, 'Ω') : 'OL'}</strong><small>∠ {Number.isFinite(result.phase) ? result.phase.toFixed(1) : '—'}°</small></div><div className="lcr-grid"><div><span>Equivalent R</span><strong>{formatEngineering(result.resistance, 'Ω')}</strong></div><div><span>Equivalent L</span><strong>{formatEngineering(result.inductance, 'H')}</strong></div><div><span>Equivalent C</span><strong>{formatEngineering(result.capacitance, 'F')}</strong></div><div><span>Reactance</span><strong>{formatEngineering(result.reactance, 'Ω')}</strong></div></div></> : <div className="instrument-empty"><Icon name="lcr" size={26} /><p>Select a component and run a 1 V AC test to calculate equivalent R, L and C.</p></div>}{result?.warning && <div className="measurement-note warning"><Icon name="warning" size={15} />{result.warning}</div>}<p className="instrument-footnote">A test source is inserted only in a copied circuit, with independent source branches removed so they cannot short the device under test. Equivalent values use Z = R + jX at the selected frequency; phase is normalized to [−180°, 180°).</p></div>;
+  return <div className="instrument lcr-meter"><div className="instrument-heading"><div><span className="eyebrow">VIRTUAL INSTRUMENT · 06</span><h2>LCR meter</h2></div><Badge tone="accent">AC IMPEDANCE</Badge></div>{onBoard ? <div className="board-probe-status" role="status"><span>Board probes: <strong>A = {boardProbes.a ? 'placed' : 'not placed'}</strong> · <strong>B = {boardProbes.b ? 'placed' : 'not placed'}</strong>. Place them on the Breadboard workbench with the Probe A / Probe B tools.</span></div> : <div className="probe-row"><Field label="Probe A"><select value={probeA ? probeKey(probeA) : ''} onChange={(event) => setProbeA(parseProbe(event.target.value) ?? null)}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><Field label="Probe B"><select value={probeB ? probeKey(probeB) : ''} onChange={(event) => setProbeB(parseProbe(event.target.value) ?? null)}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field></div>}
+    <div className="lcr-controls"><Field label="Test frequency (Hz)"><input type="number" min="1" max="10000000" value={frequency} onChange={(event) => setFrequency(Number(event.target.value))} /></Field><Button variant="primary" icon="tester" onClick={measure}>Measure impedance</Button></div>{result ? <><div className="lcr-primary"><span>|Z|</span><strong>{Number.isFinite(result.value) ? formatEngineering(result.value, 'Ω') : 'OL'}</strong><small>∠ {Number.isFinite(result.phase) ? result.phase.toFixed(1) : '—'}°</small></div><div className="lcr-grid"><div><span>Equivalent R</span><strong>{formatEngineering(result.resistance, 'Ω')}</strong></div><div><span>Equivalent L</span><strong>{formatEngineering(result.inductance, 'H')}</strong></div><div><span>Equivalent C</span><strong>{formatEngineering(result.capacitance, 'F')}</strong></div><div><span>Reactance</span><strong>{formatEngineering(result.reactance, 'Ω')}</strong></div></div></> : <div className="instrument-empty"><Icon name="lcr" size={26} /><p>Select a component and run a 1 V AC test to calculate equivalent R, L and C.</p></div>}{result?.warning && <div className="measurement-note warning"><Icon name="warning" size={15} />{result.warning}</div>}<p className="instrument-footnote">A test source is inserted only in a copied circuit, with independent source branches removed so they cannot short the device under test. Equivalent values use Z = R + jX at the selected frequency; phase is normalized to [−180°, 180°).</p></div>;
 }
 
 export function FrequencyCounter() {
@@ -94,7 +106,8 @@ export function FrequencyCounter() {
 }
 
 export function ThermalCamera() {
-  const { circuit, simulation } = useLab();
+  // Readout only: follows the bench source (studio or breadboard board).
+  const { benchCircuit: circuit, benchSimulation: simulation } = useLab();
   const components = circuit.components.filter((component) => component.type !== 'ground').map((component) => {
     const voltage = simulation ? getComponentVoltage(simulation, circuit, component.id) : NaN;
     const current = simulation ? getComponentCurrent(simulation, component.id) : NaN;

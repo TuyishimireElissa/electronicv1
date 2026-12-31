@@ -76,6 +76,31 @@ export function FunctionGenerator() {
 }
 
 export function BenchPowerSupply() {
+  const { benchSource } = useLab();
+  return benchSource === 'breadboard' ? <BoardPowerSupply /> : <StudioPowerSupply />;
+}
+
+/** Reads the board DC source. Editing happens in the breadboard inspector, so the board is never changed from here. */
+function BoardPowerSupply() {
+  const { benchCircuit: circuit, benchSimulation: simulation } = useLab();
+  const sources = useMemo(() => circuit.components.filter((component) => component.type === 'dc-source'), [circuit]);
+  const [sourceId, setSourceId] = useState(sources[0]?.id ?? '');
+  useEffect(() => { if (!sources.some((item) => item.id === sourceId)) setSourceId(sources[0]?.id ?? ''); }, [sources, sourceId]);
+  const source = sources.find((item) => item.id === sourceId) ?? null;
+  const voltage = simulation && source ? getComponentVoltage(simulation, circuit, source.id) : NaN;
+  const current = simulation && source ? Math.abs(getComponentCurrent(simulation, source.id)) : NaN;
+  return <div className="instrument bench-power">
+    <div className="instrument-heading"><div><span className="eyebrow">VIRTUAL INSTRUMENT · 04</span><h2>Bench power supply</h2></div><Badge tone={simulation?.currentLimitEngaged ? 'warning' : 'success'}>{simulation?.currentLimitEngaged ? 'CURRENT LIMIT' : 'CV MODE'}</Badge></div>
+    {sources.length === 0 ? <div className="instrument-empty"><p>The breadboard board has no DC source. Add one on the Breadboard workbench.</p></div> : <>
+      <div className="source-selector"><Field label="DC source on the board"><select value={sourceId} onChange={(event) => setSourceId(event.target.value)}>{sources.map((item) => <option key={item.id} value={item.id}>{item.refdes} · {formatEngineering(Number(item.params.voltage ?? 0), 'V')}</option>)}</select></Field></div>
+      <div className="supply-display"><div><span>OUTPUT</span><strong>{Number.isFinite(voltage) ? voltage.toFixed(3) : '—'} <small>V</small></strong></div><div><span>DELIVERED</span><strong>{Number.isFinite(current) ? current.toFixed(4) : '—'} <small>A</small></strong></div></div>
+      <div className="board-probe-status" role="status"><span>Set the voltage and current limit on the board source in the Breadboard workbench inspector. Instruments read the board and never edit it.</span></div>
+      <p className="instrument-footnote">Measures the breadboard board DC solution. The source is a real board part; current limiting is applied by the solver.</p>
+    </>}
+  </div>;
+}
+
+function StudioPowerSupply() {
   const { sources, source, sourceId, setSourceId, update, add, runSimulation } = useSource('dc-source');
   const { circuit, simulation } = useLab();
   const voltage = simulation && source ? getComponentVoltage(simulation, circuit, source.id) : NaN;

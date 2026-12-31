@@ -136,7 +136,7 @@ The 2.0 request has eight phases. This section records what is verified now and 
 - Breadboard connectivity comes from the hole model in `src/lab/breadboard.ts`. Contact resistance and wire resistance are not modelled.
 - The breadboard workbench keeps its own probe state (its `probeA` and `probeB`), separate from the dock probes.
 
-### Next slices (in order)
+### Next slices (in order, as at 1.7.0; step 1 is complete at 1.8.0)
 
 1. Complete the Phase 1 audit table for every catalogue item, using the coverage matrix status definitions.
 2. Route the remaining instruments (Sources, Bode, LCR, counter, logic) through the bench circuit, or label them as studio-only where that is the honest answer.
@@ -148,4 +148,6 @@ The 2.0 request has eight phases. This section records what is verified now and 
 
 The master inventory is `src/lab/capabilityInventory.ts`, generated into `docs/CAPABILITY_INVENTORY.md` by `scripts/generate-capability-inventory.ts`. It holds 41 items: 8 functional, 16 modelled, 7 partial, 10 planned. None is validated against hardware or datasheets. The test `src/lab/capabilityInventory.test.ts` enforces the evidence rules and fails on missing test files.
 
-Next, in order: (a) route Sources, LCR, counter, and logic through the bench; (b) build the ESD bench and tool cabinet as one scene; (c) add a PCB model with real tracks and a fault-injection layer shared by the solver; (d) build the low-voltage repair mission on that model.
+Step 1 is done in 1.8.0: the bench power supply, LCR meter and thermal camera read the board; the function generator, logic analyzer, frequency counter, component tester and Bode plot are labelled studio-only with reasons (`src/lab/instrumentBench.ts`).
+
+Next, in order: (a) build the ESD bench and tool cabinet as one scene; (b) add a PCB model with real tracks and a fault-injection layer shared by the solver; (c) build the low-voltage repair mission on that model; (d) add board AC or transient support only if the board gains timed parts.

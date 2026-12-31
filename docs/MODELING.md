@@ -315,3 +315,10 @@ When the breadboard source is selected, the dock Multimeter reads the two probe 
 
 Resistance on the board de-energises the sources as shorts. For the 1 kΩ / 1 kΩ divider, the resistance across R1 is therefore R1 ∥ R2 = 500 Ω, which a unit test checks. DC current on the board has no dedicated test yet.
 
+
+
+## Which instruments follow the bench (1.8.0)
+
+`src/lab/instrumentBench.ts` classifies each dock instrument. `bench` instruments read the bench circuit and solution: Multimeter, Oscilloscope, Bench power, LCR meter, and Thermal camera. `studio` instruments stay on the studio schematic: Function generator, Logic analyzer, Frequency counter, Component tester, and Bode plot. The reason for each is shown in the dock.
+
+On the breadboard bench the board has only DC parts. Therefore AC, transient, timed, and digital readings are not offered on the board. The LCR meter measures a board impedance only for passive parts at the test frequency, and a resistor check is verified analytically in `src/lab/benchProbes.test.ts`.

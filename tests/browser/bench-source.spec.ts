@@ -80,3 +80,18 @@ test('the dock multimeter reads the probe holes placed on the breadboard workben
   await expect(dock.locator('.probe-row')).toHaveCount(1);
   await expectNoBrowserErrors(errors);
 });
+
+test('the bench power supply reads the board source on the breadboard bench and cannot edit it from the dock', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openLab(page);
+  await nav(page, 'Instruments');
+  const dock = page.locator('.instrument-dock');
+  await dock.getByRole('radio', { name: 'Breadboard board' }).click();
+  await page.locator('.instrument-tab-strip [role="tab"]').filter({ hasText: 'Bench power' }).click();
+  // The default LED board source is 5 V. The readout comes from the board solution.
+  await expect(dock.locator('.bench-power .supply-display strong').first()).toContainText('5.000');
+  // The dock cannot change the board: no voltage or current-limit inputs, and the note points to the inspector.
+  await expect(dock.locator('.bench-power input')).toHaveCount(0);
+  await expect(dock.locator('.bench-power')).toContainText('workbench inspector');
+  await expectNoBrowserErrors(errors);
+});

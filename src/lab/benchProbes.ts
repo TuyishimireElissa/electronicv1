@@ -1,4 +1,5 @@
-import { measureBoard, type BoardMeasurement, type BreadboardState } from './breadboard';
+import { boardProbeForHole, measureBoard, type BoardMeasurement, type BreadboardState } from './breadboard';
+import type { Probe } from '../sim/types';
 import type { Circuit, SimulationResult } from '../sim/types';
 
 /** Modes of the dock Multimeter. */
@@ -49,4 +50,17 @@ export function readBoardProbes(
     return { value: Number.NaN, unit: 'V', label: 'Waiting for solver', warning: 'The breadboard solver has not produced a result for this board.' };
   }
   return measureBoard(board, circuit, simulation as SimulationResult, boardMode, holeA, holeB);
+}
+
+/** Maps the two board probe holes onto circuit probes, so circuit instruments (LCR, etc.) can measure the board. */
+export function boardProbePair(
+  board: BreadboardState,
+  circuit: Circuit,
+  holeA: string | null,
+  holeB: string | null,
+): { a: Probe | null; b: Probe | null } {
+  return {
+    a: holeA ? boardProbeForHole(board, circuit, holeA) : null,
+    b: holeB ? boardProbeForHole(board, circuit, holeB) : null,
+  };
 }

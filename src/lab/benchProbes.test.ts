@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readBoardProbes, boardSupportsMode } from './benchProbes';
 import { breadboardToCircuit, emptyBoard, type BreadboardState } from './breadboard';
 import { simulateCircuit } from '../sim/solver';
+import { measureImpedance } from '../sim/measurements';
+import { boardProbePair } from './benchProbes';
 
 /** 1 kΩ / 1 kΩ divider across the 5 V source. R1: p-0-1 → t-10-0. R2: t-10-1 → p-2-1. Midpoint: row 10, left group. */
 function dividerBoard(): BreadboardState {
@@ -60,5 +62,24 @@ describe('dock multimeter on the breadboard bench', () => {
     const reading = readBoardProbes(board, circuit, null, 'dcv', 't-10-0', 'p-2-0');
     expect(Number.isNaN(reading.value)).toBe(true);
     expect(reading.warning).toMatch(/has not produced a result/);
+  });
+
+  it('maps board holes to circuit probes and measures a 1 kΩ resistor on the board as 1 kΩ at 0°', () => {
+    // A single resistor between two holes on different nets: no other parts, so the answer is exact.
+    const single: BreadboardState = {
+      ...emptyBoard(830),
+      placements: [{ id: 'r1', kind: 'resistor', holes: ['t-10-0', 't-10-5'], params: { resistance: 1000 } } as BreadboardState['placements'][number]],
+    };
+    const solo = breadboardToCircuit(single);
+    const pair = boardProbePair(single, solo, 't-10-0', 't-10-5');
+    expect(pair.a).toEqual({ componentId: 'r1', pin: '1' });
+    expect(pair.b).toEqual({ componentId: 'r1', pin: '2' });
+    const lcr = measureImpedance(solo, pair.a!, pair.b!, 1000);
+    expect(lcr.resistance).toBeCloseTo(1000, 0);
+    expect(Math.abs(lcr.phase)).toBeLessThan(0.1);
+  });
+
+  it('returns no circuit probe for an empty hole', () => {
+    expect(boardProbePair(dividerBoard(), breadboardToCircuit(dividerBoard()), null, 't-10-0')).toEqual({ a: null, b: { componentId: 'r1', pin: '2' } });
   });
 });
