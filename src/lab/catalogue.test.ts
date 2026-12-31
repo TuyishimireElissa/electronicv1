@@ -6,7 +6,7 @@ describe('professional laboratory catalogue', () => {
     expect(CATALOGUE).toHaveLength(111);
     expect(new Set(CATALOGUE.map((entry) => entry.id)).size).toBe(CATALOGUE.length);
     expect(PROFESSIONAL_PATHWAYS).toHaveLength(12);
-    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 46, planned: 57 });
+    expect(catalogueCounts()).toEqual({ functional: 8, behavioral: 50, planned: 53 });
   });
 
   it('contains every priority breadboard, tool, component, and embedded item', () => {
@@ -65,7 +65,10 @@ describe('professional laboratory catalogue', () => {
   it('keeps exact component variants in their own catalogue category', () => {
     const components = CATALOGUE.filter((entry) => entry.category === 'components');
     expect(components).toHaveLength(17);
-    expect(components.every((entry) => entry.status === 'planned')).toBe(true);
+    // Only the transistor, MOSFET, and push-button entries used by the switching drill are behavioral; the other 13 stay planned.
+    const behavioral = components.filter((entry) => entry.status !== 'planned').map((entry) => entry.id).sort();
+    expect(behavioral).toEqual(['2n2222a', '2n3904', 'irf3710', 'push-buttons']);
+    expect(components.filter((entry) => entry.status === 'planned')).toHaveLength(13);
     expect(CATALOGUE.filter((entry) => entry.category === 'breadboards').map((entry) => entry.id)).toEqual(['breadboard-830', 'breadboard-400', 'mb102-power-module', 'jumper-mm', 'jumper-mf']);
   });
 

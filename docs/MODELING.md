@@ -285,3 +285,17 @@ reported when limiting engages.
 
 Always treat results as learning aids rather than hardware design or safety
 validation.
+
+## Transistor and MOSFET switching stage (component drill)
+
+The **Transistor & MOSFET switch** drill builds this netlist on each change: a supply `VCC` feeding a load resistor `RL` into the collector (or drain), the device emitter (or source) at ground, a drive source `VIN` through a momentary push button `S1` and a base or gate resistor `RB`, and a 10 kΩ pull-down `RPD` from the base or gate to ground. All readings come from the shared DC solver (`simulateCircuit` with `analysis: 'dc'`) on that netlist. The equations below describe the model the solver applies; they are the basis of the drill's hints and tests.
+
+- **Base current (BJT).** The drive resistor carries `I_drive = (V_RB1 − V_B) / RB`. The pull-down carries `V_B / RPD`, so the base receives `I_B = I_drive − V_B / RPD`.
+- **Gate current (MOSFET).** The insulated gate draws no current in this model, so `I_G = 0`. The gate divider sets `V_G = V_IN · RPD / (RB + RPD)` when the drive is on.
+- **Active region (BJT).** `I_C = β · I_B · (1 + V_CE / V_A)` with β = 150 (2N2222A-style preset) or 100 (2N3904-style preset) and Early voltage `V_A` = 100 V. The solver's base law is the junction diode exponential with `V_T` ≈ 25 mV.
+- **Saturation (BJT).** When `V_CE` falls to the saturation knee (0.2 V preset) the collector current is limited by `(V_CC − V_CE) / R_L`, and the readout reports saturated when `V_CE ≤ 0.25 V`.
+- **Cutoff.** The BJT is off when `I_B < 1 µA`. The MOSFET is off when `V_GS < V_th` (2 V preset).
+- **MOSFET square law.** Below overdrive, `I_D = k · (V_ov · V_DS − V_DS² / 2)` (ohmic). Above it, `I_D = ½ · k · V_ov² · (1 + λ · V_DS)` (constant-current), with `k` = 20 mA/V² and `λ` = 0.01 V⁻¹ in the preset.
+- **Limits.** These are generic educational presets. The drill does not model datasheet curves, switching speed, RDS(on), gate charge, body diodes, temperature, package thermal resistance, or ratings. The push button is an ideal closed or open switch with 0.05 Ω closed resistance; it has no bounce.
+
+The advanced challenge uses the BJT base current only. Its pass condition is saturation with `I_B ≤ 1 mA`, and its best passing value is saved under `eml:switch-drill-v1`.

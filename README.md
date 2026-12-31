@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.4.0)
+## Portable Windows release (version 1.5.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.4.0-windows.zip
-release/Electronics-Master-Lab-1.4.0-windows/
+release/Electronics-Master-Lab-1.5.0-windows.zip
+release/Electronics-Master-Lab-1.5.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -47,7 +47,7 @@ release/Electronics-Master-Lab-1.4.0-windows/
 
 To start the lab, extract the **complete ZIP folder** to a writable location, then double-click `START-WINDOWS.cmd`. The default browser opens `index.html`. If the launcher does not open, open `index.html` directly from that folder. The PowerShell alternative is `.\START-WINDOWS.ps1` when PowerShell script execution is permitted. No local web server is required.
 
-The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.4.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
+The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.5.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
 
 ### Download a CI-built release
 
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.4.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.4.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.5.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.5.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.4.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.5.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,13 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.5.0
+
+- Added a **Transistor & MOSFET switch** drill to Component drills. A generic NPN or N-MOSFET stage is driven through a momentary push button, a base or gate resistor, and a 10 kΩ pull-down. Every reading (load current, collector or drain voltage, V(CE) or V(DS), V(BE) or V(GS), base current, and drive-resistor current) comes from the shared DC solver on the exact netlist. The operating region (off, active, saturated, ohmic, or constant-current) is classified from those solved values. A live schematic recolours with the region.
+- Added beginner hints tied to the solved region and one advanced challenge: saturate the load with at most 1 mA of base current. Attempts are recorded only on **Check challenge**, and the best passing base current is saved under `eml:switch-drill-v1`, with corrupt storage ignored.
+- Promoted four planned catalogue entries to behavioral, each with a limitation and a real test reference: the 2N2222A and 2N3904 NPN presets, the IRF3710 N-MOSFET preset, and the push button. The catalogue now reads 111 entries: **8 functional, 50 behavioral, 53 planned**. The 2N2222A, 2N3904, and IRF3710 are generic educational presets, not datasheet models.
+- Simulation limits: no datasheet curves, switching speed, RDS(on), temperature, packages, or ratings; no contact bounce for the push button. The drill is not a physical transistor test, and no hardware validation is claimed.
 
 ## Release notes — 1.4.0
 
@@ -234,13 +241,13 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.4.0** (saved workspaces):
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.5.0** (transistor and MOSFET switch drill):
 
-- `npx vitest run` (unit suite, 44 files): **44 test files, 427 tests passed**.
+- `npx vitest run` (unit suite): **45 test files, 440 tests passed**, including the switch model (analytic gain, pull-down, MOSFET divider, clamping, challenge, and saved progress) and the catalogue counts (111 entries: 8 functional, 50 behavioral, 53 planned).
 - `npm run typecheck`: **passed**.
-- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npx playwright test --workers=1`: **66 of 66 serial Playwright tests passed**, including the new `tests/browser/workspace-sessions.spec.ts` (unsaved edits surviving a switch and a reload, interrupted case repair, paying once, the reload confirmation, switching repair boards, bench replacement and discard, the backup round trip, and a phone layout), and the offline `file://` spec.
-- `npm run release:windows`: **passed**. The offline HTML is **1,159,993 bytes** (SHA-256 `df19fc13e709080adb7d561db8688eac0dddd8e8ab7ceef42cca1ec3a112ce36`). The ZIP is **321,369 bytes** (SHA-256 `1078c1e2a68ac7c36e1fe98423ddfe167581db857f98248113db3ef8c2870329`) and passed `unzip -t` with 5 files.
-- Desktop and 390px layouts of the saved-workspace panel and the case track were inspected in screenshots. This is simulated browser verification only; it is not physical Windows execution, remote CI, or hardware validation.
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npx playwright test --workers=1`: **67 of 67 serial Playwright tests passed**, including `tests/browser/switch-drill.spec.ts` and the offline `file://` spec against the packaged HTML.
+- `npm run release:windows`: **passed**. The offline HTML is **1,176,273 bytes** (SHA-256 `4750915f3e2655ade9da8d919b9414d230ef8d5d9d8c825ec9168731a4fdc87e`). The ZIP is **326,140 bytes** (SHA-256 `4eb4ef8e41663f59660cddee463366d8a0598c0d56f65d6b99735b08c8bdd706`) and passed `unzip -t` with 5 files.
+- Desktop and 390px layouts of the switch drill were inspected in screenshots. The screenshots are simulated browser captures only; they are not physical Windows execution, remote CI, or hardware validation.
 
 Earlier 1.3.0 totals (`npm test`: 43 files, 403 tests; Playwright 60/60) are kept in the 1.3.0 release notes.
 - `npm run typecheck`: **passed**.

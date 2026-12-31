@@ -73,7 +73,7 @@ npm test -- --reporter=dot
 npm run build
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1
 npm run release:windows
-unzip -t release/Electronics-Master-Lab-1.4.0-windows.zip
+unzip -t release/Electronics-Master-Lab-1.5.0-windows.zip
 ```
 
 The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. `release:windows` also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported. The tracked offline-release spec builds the package and opens it from `file://` with browser networking disabled.
@@ -91,3 +91,17 @@ If a tool-call limit interrupts this work:
 5. Resume with the next unchecked slice above. Keep planned catalogue entries labelled **P** until their interactive behavior and tests exist.
 6. Re-run focused tests after edits, then the full unit/browser/build/package checks before committing completed work.
 7. Professional storage keys are `eml:professional-breadboard-v1`, `eml:professional-firmware-v1`, `eml:professional-rework-v1`, and `eml:professional-thermal-v1`. Component-drill controls are local panel state. Existing project and backup formats must remain compatible.
+
+## Professional workshop: status and resume plan (1.5.0)
+
+The 1.5.0 slice added the solver-backed transistor and MOSFET switch drill with a push button, plus the catalogue promotions for 2N2222A, 2N3904, IRF3710, and push buttons. Catalogue status is now 111 entries: 8 functional, 50 behavioral, 53 planned. The coverage document is regenerated from `src/lab/catalogue.ts` by `.arena/generate-coverage.ts` (local only; run it with `npx vite-node .arena/generate-coverage.ts` after catalogue changes).
+
+Not yet done from the full workshop request, in suggested order:
+
+1. **Workshop scene upgrade.** Circuit-board zoom, rotation, and component inspection exist in the thermal and mouse benches. Still missing: a single bench that combines screwdriver, tweezers, and clamp interactions with a visible multimeter probe on every board.
+2. **Logic analyzer.** The 8-channel analyzer exists with thresholded CSV export. A visible multi-channel timing display driven by solver transients is still missing, and the 24 MHz label stays unvalidated.
+3. **Catalogue planned items (53).** Candidates with an existing solver model: 5.1 V Zener (`zener`), SN74LS00N and CD4049 (`logic-nand`, `logic-not`), and push-button debounce as a separate exercise. Regulators (L7805, 7809), LDR, buzzer, and electrolytic capacitor need new component models before promotion. Arduino Nano, Mega, Leonardo, and Micro have declared profiles; ESP32 and ESP8266 remain behavioral by declared profile only.
+4. **Training missions.** Diagnostic cases have evidence, diagnosis, repair, and verification. Beginner hints and saved progress exist in the switch drill only. Next: add beginner hints and an advanced challenge to each diagnostic case, with saved progress in `eml:diagnostic-cases-v1`.
+5. **Tools already listed as behavioral** (screwdrivers, tweezers, clamp, desoldering pump, KADA 878D, 8586, microscope) keep their existing bench-scoped models; a unified tool cabinet is not yet built.
+
+Verification commands for the next slice are unchanged: `npm run typecheck`, `npx vitest run`, `npm run build`, the Playwright command in this file, and `npm run release:windows`.
