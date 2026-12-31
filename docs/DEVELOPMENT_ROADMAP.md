@@ -150,7 +150,7 @@ The master inventory is `src/lab/capabilityInventory.ts`, generated into `docs/C
 
 Step 1 is done in 1.8.0: the bench power supply, LCR meter and thermal camera read the board; the function generator, logic analyzer, frequency counter, component tester and Bode plot are labelled studio-only with reasons (`src/lab/instrumentBench.ts`).
 
-Step (a) is done in 1.9.0 (see the next section). Step (b) is done in 1.10.0 (see the PCB section below). Next, in order: (c) build the low-voltage repair mission on that model; (d) add board AC or transient support only if the board gains timed parts.
+Step (a) is done in 1.9.0 (see the next section). Step (b) is done in 1.10.0 (see the PCB section below). Step (c) is done in 1.11.0 (see the PCB fault missions section). Next: (d) add board AC or transient support only if the board gains timed parts.
 
 ## ESD bench and tool cabinet (1.9.0)
 
@@ -162,7 +162,31 @@ The Virtual lab has a new **ESD bench & cabinet** tab (`src/lab/WorkshopCabinet.
 - Tests: `src/lab/toolCabinet.test.ts` (5 unit tests: unique ids and groups, priority tools available, targets resolve, planned tools have no target, limits stated) and `tests/browser/workshop-cabinet.spec.ts` (tab opens, instrument hand-off, lab hand-off, planned tool disabled).
 - The inventory item `esd-mat-storage-cabinet` moved from planned to **partial** in `src/lab/capabilityInventory.ts`.
 
-The PCB inspection tool stays **planned** in this cabinet: the PCB board now exists (see 1.10.0), but this cabinet entry was not re-pointed in this step, so it still has no open action. Next in the roadmap order: (c) the low-voltage repair mission built on the PCB model, then (d) board AC or transient support only if timed parts are added.
+Note for 1.11.0: the cabinet's **PCB inspection view** entry is now **available** and opens the PCB board tab (see the 1.11.0 section). The four-planned count above is from 1.9.0 and is no longer current.
+
+## PCB fault missions (1.11.0, step c)
+
+**Done and tested** (inventory items are in `src/lab/capabilityInventory.ts`):
+
+- A receiving-to-verification workflow on the LED card: assignment, inspection, measurement, diagnosis, repair and verification, with a completion report and a score. `src/pcb/missions.ts`, `src/lab/PcbMissionPanel.tsx`. Item `pcb-fault-missions`.
+- Power isolation for resistance, continuity and diode readings in a mission. The supply is removed from the compiled circuit for those modes. Item `pcb-power-isolation`.
+- Mission progress saved in the browser, resumed after reload, and included in the full-lab backup with a recovery snapshot. `src/pcb/missionStore.ts`, `src/state/backup.ts`. Item `pcb-mission-persistence`.
+- The cabinet's PCB inspection view opens the PCB board tab (`src/lab/toolCabinet.ts`).
+- Inventory: `repair-mission-low-voltage-pcb` moved from planned to **partial** (one scenario, one fault). `pcb-layout-inspection` moved from planned to **partial** (a board drawing and inspector, not a layout editor).
+
+**Verified by:** `src/pcb/missions.test.ts` (analytical values, the faulty and repaired board, the diagnostic path, scoring, hints by mode, isolation, persistence), `src/state/backup.test.ts` (mission section export, restore, older backups, damaged section, recovery snapshot), and `tests/browser/pcb-mission.spec.ts` (receipt to verified repair, with a reload during the repair, and the bench board returned on leaving).
+
+**Partial or not done:**
+
+- One scenario only. Several simultaneous faults and further boards are planned.
+- No soldering, reflow, or heat physics. Repairs are model edits.
+- The free bench board is still not in the full-lab backup. Only the board kept aside by an active mission is.
+- Track resistance, board AC, LCR, oscilloscope and thermal on the board remain planned (`pcb-track-resistance`, `pcb-oscilloscope`, `pcb-lcr-board`, `pcb-thermal-board`).
+- Gerber export and KiCad or Fritzing import remain planned.
+
+**Research:** the step c section of `docs/PCB_RESEARCH.md`. **Architecture:** `docs/PCB_MISSION_ARCHITECTURE.md`.
+
+**Next:** step (d), board AC or transient support, only if timed parts are added to the board.
 
 ## PCB board model (1.10.0, step b)
 

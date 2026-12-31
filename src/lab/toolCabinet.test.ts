@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CABINET_GROUPS, CABINET_TOOLS, cabinetTool, type CabinetLabTab } from './toolCabinet';
 import { INSTRUMENT_BENCH } from './instrumentBench';
 
-const LAB_TABS: CabinetLabTab[] = ['bench', 'rework', 'thermal', 'microscope', 'firmware', 'drills', 'catalogue'];
+const LAB_TABS: CabinetLabTab[] = ['bench', 'pcb', 'rework', 'thermal', 'microscope', 'firmware', 'drills', 'catalogue'];
 
 describe('workshop tool cabinet', () => {
   it('has unique ids and a known group for every tool', () => {

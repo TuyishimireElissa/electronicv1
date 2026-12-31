@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { simulateCircuit } from '../sim/solver';
 import type { SimulationResult } from '../sim/types';
-import { compileBoard, type PcbCompiled } from './compile';
+import { compileBoard, type CompileOptions, type PcbCompiled } from './compile';
 import { sanitizeFaults } from './faults';
 import { createLedCard } from './samples';
 import { isValidPcbBoard, type PcbBoard } from './model';
@@ -61,6 +61,22 @@ export function usePcbBoard(): PcbBoard {
   return useSyncExternalStore(subscribe, getPcbBoard, getPcbBoard);
 }
 
+/**
+ * Whether the board's 5 V supply (J1) is connected. The bench keeps it connected. The mission flow sets it
+ * from the learner's supply switch. Not saved here: the mission store saves it with the mission run.
+ */
+let supplyConnected = true;
+
+export function getPcbSupplyConnected(): boolean {
+  return supplyConnected;
+}
+
+export function setPcbSupplyConnected(connected: boolean): void {
+  if (supplyConnected === connected) return;
+  supplyConnected = connected;
+  listeners.forEach((listener) => listener());
+}
+
 export interface PcbSolution {
   compiled: PcbCompiled;
   /** Null when the solver rejected the board. Readings are then unavailable, and the reason is in `error`. */
@@ -69,26 +85,33 @@ export interface PcbSolution {
 }
 
 const solutionCache = new WeakMap<PcbBoard, PcbSolution>();
+const isolatedSolutionCache = new WeakMap<PcbBoard, PcbSolution>();
 
-/** Compiles and solves a board's DC operating point. Cached per board object, so an unchanged board is solved once. */
-export function solvePcbBoard(board: PcbBoard): PcbSolution {
-  let solution = solutionCache.get(board);
+/**
+ * Compiles and solves a board's DC operating point. Cached per board object, so an unchanged board is solved once.
+ * With `supplyConnected: false` the supply is left out of the circuit (see `CompileOptions`).
+ */
+export function solvePcbBoard(board: PcbBoard, options: CompileOptions = {}): PcbSolution {
+  const supplyConnected = options.supplyConnected ?? true;
+  const cache = supplyConnected ? solutionCache : isolatedSolutionCache;
+  let solution = cache.get(board);
   if (!solution) {
-    const compiled = compileBoard(board);
+    const compiled = compileBoard(board, { supplyConnected });
     try {
       const simulation = simulateCircuit(compiled.circuit, { analysis: 'dc' });
       solution = { compiled, simulation, error: null };
     } catch (error) {
       solution = { compiled, simulation: null, error: error instanceof Error ? error.message : 'The board solver failed.' };
     }
-    solutionCache.set(board, solution);
+    cache.set(board, solution);
   }
   return solution;
 }
 
 export function usePcbSolution(): PcbSolution {
   const board = usePcbBoard();
-  return useMemo(() => solvePcbBoard(board), [board]);
+  const connected = useSyncExternalStore(subscribe, getPcbSupplyConnected, getPcbSupplyConnected);
+  return useMemo(() => solvePcbBoard(board, { supplyConnected: connected }), [board, connected]);
 }
 
 export function compilePcbBoard(board: PcbBoard): PcbCompiled {
@@ -115,8 +138,9 @@ export function usePcbProbes(): PcbProbes {
   }, getPcbProbes, getPcbProbes);
 }
 
-/** Test-only: forget the in-memory board and probes so the next read reloads from storage. */
+/** Test-only: forget the in-memory board, probes and supply state so the next read reloads from storage. */
 export function resetPcbStoreForTests(): void {
   current = null;
   probes = { a: null, b: null };
+  supplyConnected = true;
 }

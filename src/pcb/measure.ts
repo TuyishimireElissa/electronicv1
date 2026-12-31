@@ -41,6 +41,20 @@ export function parsePadElement(board: PcbBoard, element: string): { componentId
   return { componentId, padNumber };
 }
 
+/** Modes that inject the meter's own test signal, so the board must be unpowered first. */
+export const PASSIVE_METER_MODES: readonly PcbMeterMode[] = ['resistance', 'continuity', 'diode'];
+export const ISOLATION_WARNING = 'Power isolation: disconnect the 5 V supply (J1) first. Resistance, continuity and diode readings are refused while the board is powered.';
+
+export interface ReadOptions {
+  /**
+   * Enforce power isolation: passive modes are refused while the supply is connected. The mission flow sets this.
+   * The bench leaves it off, so its existing readings are unchanged. Those readings already exclude the supply.
+   */
+  enforceIsolation?: boolean;
+  /** Whether the supply is connected. Only read when `enforceIsolation` is set. */
+  supplyConnected?: boolean;
+}
+
 export function readPcb(
   board: PcbBoard,
   compiled: PcbCompiled,
@@ -48,10 +62,14 @@ export function readPcb(
   mode: PcbMeterMode,
   elementA: string | null,
   elementB: string | null,
+  options: ReadOptions = {},
 ): PcbReading {
   const unit = mode === 'dcv' || mode === 'diode' ? 'V' : mode === 'current' ? 'A' : 'Ω';
   if (!elementA || !elementB) {
     return { value: Number.NaN, unit, label: 'Place both probes', warning: 'Choose two pads, test points, tracks or vias for the probes.' };
+  }
+  if (options.enforceIsolation && options.supplyConnected && PASSIVE_METER_MODES.includes(mode)) {
+    return { value: Number.NaN, unit, label: mode === 'continuity' ? 'Continuity' : mode === 'diode' ? 'Diode' : 'Resistance', warning: ISOLATION_WARNING };
   }
   const netA = netOfElement(compiled.connectivity, elementA);
   const netB = netOfElement(compiled.connectivity, elementB);

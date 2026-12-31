@@ -11,9 +11,9 @@ async function openCabinet(page: import('@playwright/test').Page) {
 test('the ESD bench lists the cabinet, opens a real instrument, and refuses to open a planned tool', async ({ page }) => {
   const errors = watchErrors(page);
   await openCabinet(page);
-  // 19 tools: 15 available and 4 planned, grouped in five drawers.
+  // 19 tools: 16 available and 3 planned, grouped in five drawers.
   await expect(page.locator('.tool-card')).toHaveCount(19);
-  await expect(page.locator('.tool-card.available')).toHaveCount(15);
+  await expect(page.locator('.tool-card.available')).toHaveCount(16);
   await expect(page.locator('.esd-mat')).toContainText('Work on the mat');
 
   // An available instrument opens on the instrument rack with that tab active.
@@ -27,6 +27,14 @@ test('the ESD bench lists the cabinet, opens a real instrument, and refuses to o
   await page.locator('.tool-card').filter({ hasText: 'Inspection microscope' }).click();
   await page.locator('.esd-mat').getByRole('button', { name: 'Open working view' }).click();
   await expect(page.locator('.professional-tabs button').filter({ hasText: 'Inspection microscope' })).toHaveAttribute('aria-selected', 'true');
+
+  // The PCB inspection view opens the PCB board tab, the working view it was planned to point at.
+  await nav(page, 'Virtual lab');
+  await page.locator('.professional-tabs button').filter({ hasText: 'ESD bench & cabinet' }).click();
+  await page.locator('.tool-card').filter({ hasText: 'PCB inspection view' }).click();
+  await page.locator('.esd-mat').getByRole('button', { name: 'Open working view' }).click();
+  await expect(page.locator('.professional-tabs button').filter({ hasText: 'PCB board' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.pcb-workspace')).toBeVisible();
 
   // A planned tool shows its limits and cannot be opened.
   await nav(page, 'Virtual lab');

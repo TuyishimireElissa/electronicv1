@@ -1,6 +1,6 @@
 # PCB architecture and visual-to-electrical mapping (roadmap 2.0, step b)
 
-This describes the PCB model added in 1.10.0. The board is a physical model. The solver receives an electrical model compiled from it. The board is not a separate application: it sits in Virtual lab as the "PCB board" tab, and its readings come from the same solver as the studio and breadboard.
+This describes the PCB model added in 1.10.0 and used by the fault missions added in 1.11.0 (see `docs/PCB_MISSION_ARCHITECTURE.md`). The board is a physical model. The solver receives an electrical model compiled from it. The board is not a separate application: it sits in Virtual lab as the "PCB board" tab, and its readings come from the same solver as the studio and breadboard.
 
 All simulated results are labelled as simulated. None is hardware-validated.
 
@@ -57,6 +57,6 @@ The status list is in `PCB_INSTRUMENTS` (`src/pcb/inspect.ts`) and is shown on t
 - Tracks are ideal in the solver. Track resistance is shown as an estimate only.
 - Diode-mode readings include every path connected to the probes, as in the studio meter.
 - Footprints are educational dimensions, not IPC land patterns.
-- The board is saved in the browser. The full-lab backup does not include it yet.
+- The board is saved in the browser. The free bench board is not in the full-lab backup. Mission progress is included, and so is the bench board that a mission sets aside (see `docs/PCB_MISSION_ARCHITECTURE.md`).
 - The drawing is schematic-style and is not Gerber output.
 - Physical hardware has not been used to check any reading.

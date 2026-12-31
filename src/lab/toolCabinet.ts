@@ -3,7 +3,7 @@
  * `available` tools open a working view that already exists. `planned` tools are shown for orientation
  * and have no target, so the scene cannot offer a control that does nothing.
  */
-export type CabinetLabTab = 'bench' | 'rework' | 'thermal' | 'microscope' | 'firmware' | 'drills' | 'catalogue';
+export type CabinetLabTab = 'bench' | 'pcb' | 'rework' | 'thermal' | 'microscope' | 'firmware' | 'drills' | 'catalogue';
 export type CabinetTarget = { kind: 'lab-tab'; tab: CabinetLabTab } | { kind: 'instrument'; tab: string } | { kind: 'none' };
 export type CabinetGroup = 'measure' | 'build' | 'inspect' | 'rework' | 'storage';
 
@@ -46,7 +46,7 @@ export const CABINET_TOOLS: CabinetTool[] = [
   { id: 'hot-air', name: 'KADA 878D-style hot-air station', group: 'rework', status: 'available', priority: true, target: { kind: 'lab-tab', tab: 'thermal' }, summary: 'Hot-air rework with a temperature setpoint and airflow.', limitation: REWORK_LIMIT },
   { id: 'catalogue', name: 'Component storage (catalogue)', group: 'storage', status: 'available', priority: false, target: { kind: 'lab-tab', tab: 'catalogue' }, summary: 'Browse components, their status and their limits.', limitation: 'Not every catalogue entry is functional. Each entry shows its own status.' },
   { id: 'esd-strap', name: 'ESD mat and wrist strap', group: 'storage', status: 'planned', priority: true, target: { kind: 'none' }, summary: 'Static-safe handling checks for static-sensitive parts.', limitation: 'Not built. The mat shows guidance only; no strap state is modelled.' },
-  { id: 'pcb-inspection', name: 'PCB inspection view', group: 'inspect', status: 'planned', priority: false, target: { kind: 'none' }, summary: 'Board-level inspection with real tracks and markings.', limitation: 'Not built. There is no PCB model yet.' },
+  { id: 'pcb-inspection', name: 'PCB inspection view', group: 'inspect', status: 'available', priority: false, target: { kind: 'lab-tab', tab: 'pcb' }, summary: 'Board-level inspection with real tracks, pads and vias, and the PCB fault missions.', limitation: 'A simulated board solver, not hardware. Probes touch model elements only. No calibrated magnification, and no solder or heat physics.' },
   { id: 'helping-hands', name: 'Helping hands and flux', group: 'rework', status: 'planned', priority: false, target: { kind: 'none' }, summary: 'Hold a board steady while soldering, with flux.', limitation: 'Not built.' },
   { id: 'bga-rework', name: 'BGA rework', group: 'rework', status: 'planned', priority: false, target: { kind: 'none' }, summary: 'Reflow ball-grid packages.', limitation: 'Not built. Needs a package and thermal model first.' },
 ];

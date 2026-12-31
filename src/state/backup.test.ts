@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createDefaultCircuit } from '../data/projects';
 import type { Circuit, LabProgress, LabSettings, UserProfile } from '../sim/types';
 import {
-  createFullLabBackup, FULL_BACKUP_FORMAT, FULL_BACKUP_VERSION, parseFullLabBackup, restoreFullLabBackup,
+  createFullLabBackup, currentFullLabBackup, FULL_BACKUP_FORMAT, FULL_BACKUP_VERSION, parseFullLabBackup, restoreFullLabBackup,
   type FullLabBackupState,
 } from './backup';
 import { listProjects, loadProfile, loadSettings, loadProgress, putProject, type SavedProject } from './persistence';
@@ -213,5 +213,86 @@ describe('full-lab backup', () => {
       const parsed = parseFullLabBackup(JSON.stringify(backup));
       expect(Object.keys(parsed.state.labProgress!.diagnosticCases.records)).toEqual(['case-divider-open']);
     });
+  });
+});
+
+describe('PCB mission progress in the full-lab backup', () => {
+  // Imported here so the mission store starts from a clean state in each test.
+  beforeEach(async () => {
+    localStorage.clear();
+    const missions = await import('../pcb/missionStore');
+    missions.resetPcbMissionStoreForTests();
+    const { resetPcbStoreForTests } = await import('../pcb/store');
+    resetPcbStoreForTests();
+  });
+
+  it('exports the mission section with the active run, its readings and the bench board it set aside', async () => {
+    const missions = await import('../pcb/missionStore');
+    const { setPcbBoard } = await import('../pcb/store');
+    const { createLedCard } = await import('../pcb/samples');
+    setPcbBoard({ ...createLedCard(), name: 'Bench card kept aside' });
+    expect(missions.startPcbMission('led-open-track', 'independent', '2026-12-30T10:00:00.000Z').ok).toBe(true);
+    missions.acknowledgePcbMission(true, '2026-12-30T10:01:00.000Z');
+    const backup = await currentFullLabBackup(circuit(), 'backup-project', profile, settings, progress);
+    const section = backup.state.labProgress?.pcbMission;
+    expect(section?.activeId).toBe('led-open-track');
+    expect(section?.runs['led-open-track'].stage).toBe('inspect');
+    expect((section?.runs['led-open-track'].bench as { name: string }).name).toBe('Bench card kept aside');
+    const parsed = parseFullLabBackup(JSON.stringify(backup));
+    expect(parsed.state.labProgress?.pcbMission).toEqual(section);
+  });
+
+  it('restores an active mission: the mission board, the stage and the bench it kept aside', async () => {
+    const missions = await import('../pcb/missionStore');
+    const { getPcbBoard, setPcbBoard } = await import('../pcb/store');
+    const { createLedCard } = await import('../pcb/samples');
+    setPcbBoard({ ...createLedCard(), name: 'Bench card kept aside' });
+    missions.startPcbMission('led-open-track', 'assessment', '2026-12-30T10:00:00.000Z');
+    missions.acknowledgePcbMission(true, '2026-12-30T10:01:00.000Z');
+    const text = JSON.stringify(await currentFullLabBackup(circuit(), 'backup-project', profile, settings, progress));
+    missions.leavePcbMission('2026-12-30T10:02:00.000Z');
+    missions.resetPcbMissionStoreForTests();
+    localStorage.clear();
+    await restoreFullLabBackup(text);
+    expect(getPcbBoard().faults).toHaveLength(1);
+    expect(missions.getPcbMissionStore().activeId).toBe('led-open-track');
+    expect(missions.getPcbMissionStore().runs['led-open-track'].stage).toBe('inspect');
+    expect(missions.getPcbMissionStore().runs['led-open-track'].mode).toBe('assessment');
+  });
+
+  it('an older backup with no mission section keeps the local mission progress untouched', async () => {
+    const missions = await import('../pcb/missionStore');
+    missions.startPcbMission('led-open-track', 'independent', '2026-12-30T10:00:00.000Z');
+    missions.acknowledgePcbMission(true, '2026-12-30T10:01:00.000Z');
+    const backup = createFullLabBackup(state());
+    const withoutMission = JSON.parse(JSON.stringify(backup)) as { state: { labProgress: Record<string, unknown> } };
+    delete withoutMission.state.labProgress.pcbMission;
+    await restoreFullLabBackup(JSON.stringify(withoutMission));
+    expect(missions.getPcbMissionStore().runs['led-open-track'].stage).toBe('inspect');
+    expect(localStorage.getItem('eml:pcb-missions-recovery-v1')).toBeNull();
+  });
+
+  it('a restore that replaces mission progress first keeps the previous missions in the recovery slot and gives back the bench', async () => {
+    const missions = await import('../pcb/missionStore');
+    const { getPcbBoard, setPcbBoard } = await import('../pcb/store');
+    const { createLedCard } = await import('../pcb/samples');
+    const restoreFrom = JSON.stringify(await currentFullLabBackup(circuit(), 'backup-project', profile, settings, progress));
+    setPcbBoard({ ...createLedCard(), name: 'Bench before restore' });
+    missions.startPcbMission('led-open-track', 'independent', '2026-12-30T10:00:00.000Z');
+    missions.acknowledgePcbMission(true, '2026-12-30T10:01:00.000Z');
+    await restoreFullLabBackup(restoreFrom);
+    expect(JSON.parse(localStorage.getItem('eml:pcb-missions-recovery-v1') ?? 'null')?.store.activeId).toBe('led-open-track');
+    expect(getPcbBoard().name).toBe('Bench before restore');
+    expect(getPcbBoard().faults).toEqual([]);
+    expect(missions.getPcbMissionStore().activeId).toBeNull();
+  });
+
+  it('a damaged mission section restores as empty progress without blocking the rest of the backup', () => {
+    const backup = createFullLabBackup(state());
+    const damaged = JSON.parse(JSON.stringify(backup)) as { state: { labProgress: Record<string, unknown> } };
+    damaged.state.labProgress.pcbMission = { version: 1, activeId: 'nope', runs: 'broken' };
+    const parsed = parseFullLabBackup(JSON.stringify(damaged));
+    expect(parsed.state.labProgress?.pcbMission?.runs).toEqual({});
+    expect(parsed.state.projects).toHaveLength(1);
   });
 });

@@ -68,7 +68,17 @@ function refNet(connectivity: Connectivity, ref: ElementRef): { net?: string; re
   return nets.length ? { net: nets[0] } : { reason: `${elementRefLabel(ref)} has no copper.` };
 }
 
-export function compileBoard(board: PcbBoard): PcbCompiled {
+export interface CompileOptions {
+  /**
+   * Whether the external supply (any `dc-source` part, such as the J1 header) is connected. A disconnected supply is
+   * left out of the solver circuit entirely: a disabled source would still hold its net at 0 V, which is not the same
+   * as an unpowered board. Defaults to connected, so the bench behaves as before.
+   */
+  supplyConnected?: boolean;
+}
+
+export function compileBoard(board: PcbBoard, options: CompileOptions = {}): PcbCompiled {
+  const supplyConnected = options.supplyConnected ?? true;
   const faults = board.faults;
   const connectivity = buildConnectivity(board, faults);
   const diagnostics = [...connectivity.diagnostics];
@@ -139,6 +149,7 @@ export function compileBoard(board: PcbBoard): PcbCompiled {
 
   for (const component of board.components) {
     if (!component.part || missing.has(component.id)) continue;
+    if (!supplyConnected && component.part.type === 'dc-source') continue;
     const definition = getComponentDefinition(component.part.type);
     const params: ComponentParams = { ...component.part.params };
     for (const [key, value] of Object.entries(wrongValues.get(component.id) ?? {})) params[key] = value;

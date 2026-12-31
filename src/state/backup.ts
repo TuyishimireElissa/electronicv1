@@ -11,6 +11,7 @@ import { loadCableTesterStore, saveCableTesterStore, sanitizeCableTesterStore, t
 import { loadDiagnosticCaseStore, saveDiagnosticCaseStore, sanitizeDiagnosticCaseStore, type DiagnosticCaseStore } from '../game/diagnosticCaseStorage';
 import { activeSession, emptyWorkspaceStore, loadWorkspaceStore, sanitizeWorkspaceStore, saveWorkspaceStore, type WorkspaceStore } from '../game/workspaceSessions';
 import { createDefaultCircuit } from '../data/projects';
+import { getPcbMissionStore, replacePcbMissionStore, sanitizePcbMissionStore, type PcbMissionStore } from '../pcb/missionStore';
 
 export const FULL_BACKUP_FORMAT = 'electronics-master-lab-full-backup';
 export const FULL_BACKUP_VERSION = 1;
@@ -23,6 +24,11 @@ export interface LabProgressBackup {
   diagnosticCases: DiagnosticCaseStore;
   /** Resumable bench, repair, and case workspaces. Older backups get one built from their saved circuit. */
   workspace: WorkspaceStore;
+  /**
+   * PCB fault missions: the active run, its repairs, readings, scores and the bench board kept aside. Optional, so
+   * backups from earlier versions still restore, and a restore without this section leaves local mission progress as it is.
+   */
+  pcbMission?: PcbMissionStore;
 }
 
 export interface LabProgressFallback { current: Circuit; currentProjectId: string | null }
@@ -59,6 +65,7 @@ export function sanitizeLabProgress(value: unknown, fallback: LabProgressFallbac
     workspace: section.workspace === undefined
       ? emptyWorkspaceStore(fallback.current, fallback.currentProjectId, now)
       : sanitizeWorkspaceStore(section.workspace, { circuit: fallback.current, projectId: fallback.currentProjectId }, now),
+    ...(section.pcbMission === undefined ? {} : { pcbMission: sanitizePcbMissionStore(section.pcbMission) }),
   };
 }
 
@@ -198,6 +205,8 @@ export async function restoreFullLabBackupData(backup: FullLabBackup): Promise<v
   saveCableTesterStore(labProgress.cableTester);
   saveDiagnosticCaseStore(labProgress.diagnosticCases);
   saveWorkspaceStore(labProgress.workspace);
+  // Only a backup that carries mission progress replaces it. The previous missions go to the recovery slot first.
+  if (backup.state.labProgress?.pcbMission) replacePcbMissionStore(backup.state.labProgress.pcbMission, new Date().toISOString());
   // The saved current circuit and project are those of the active workspace session.
   const active = activeSession(labProgress.workspace);
   try {
@@ -236,5 +245,6 @@ export function readLabProgress(workspace?: WorkspaceStore, fallback: LabProgres
     workspace: workspace
       ? sanitizeWorkspaceStore(workspace, { circuit: fallback.current, projectId: fallback.currentProjectId }, new Date().toISOString())
       : loadWorkspaceStore(localStorage, { circuit: fallback.current, projectId: fallback.currentProjectId }),
+    pcbMission: getPcbMissionStore(),
   };
 }

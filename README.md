@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.10.0)
+## Portable Windows release (version 1.11.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.10.0-windows.zip
-release/Electronics-Master-Lab-1.10.0-windows/
+release/Electronics-Master-Lab-1.11.0-windows.zip
+release/Electronics-Master-Lab-1.11.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.10.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.10.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.11.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.11.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.10.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.11.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,17 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.11.0
+
+- **PCB fault diagnosis and repair missions (roadmap 2.0, step c).** A new **PCB fault missions** panel sits above the PCB board in Virtual lab. Each mission gives a faulty board, its assignment (without the fault), and the existing simulated instruments. The learner inspects, measures, names the fault, repairs it in the board model, and verifies recovery. Scoring covers eight categories, and the explanation appears after completion.
+- **One scenario.** The LED card with an open track (T3, between R1 and the LED anode). The symptom is an LED that stays off with the supply at 5 V. The recovered board reads 2.13 V at the LED node and about 8.70 mA through R1.
+- **Learning modes.** Beginner (scripted hints, tool explanations), independent practice (no hints), and assessment (one hint, explanation after verification).
+- **Power isolation in missions.** Resistance, continuity and diode readings are refused while the supply is connected, and a refused reading is counted. The supply is removed from the solver for those modes.
+- **Mission progress in the full-lab backup.** An optional section stores the active run, its readings, scores and the bench board it set aside. Restoring it keeps the previous missions in a recovery slot first. Older backups restore unchanged.
+- **Workshop link.** The ESD bench cabinet's **PCB inspection view** entry is now available and opens the PCB board tab. It was planned in 1.9.0 and 1.10.0.
+- **Limits.** One scenario only. Simulated results, not hardware. No soldering or thermal physics. The free bench board is still not in the full-lab backup. Nothing has been checked on physical hardware or a physical repair.
+- **Docs.** `docs/PCB_MISSION_ARCHITECTURE.md` (new), the step c section of `docs/PCB_RESEARCH.md`, and the roadmap and inventory are updated.
 
 ## Release notes — 1.10.0
 
@@ -278,17 +289,27 @@ src/game.css        Repair-game scene, career board, and responsive visual styli
 docs/GAME.md        Game controls, physical-model simplifications, and visual limitations
 docs/PROFESSIONAL_LAB.md          Professional lab models, persistence, and safety boundaries
 docs/PROFESSIONAL_LAB_COVERAGE.md Item-by-item request coverage and honest status
+docs/PCB_ARCHITECTURE.md          PCB board model, visual-to-electrical mapping, and limits
+docs/PCB_MISSION_ARCHITECTURE.md  PCB fault missions: stages, scoring, isolation, persistence
+docs/PCB_RESEARCH.md              PCB research records: sources, licences, reuse decisions
 docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume instructions
 ```
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.10.0** (PCB board model):
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.11.0** (PCB fault missions):
 
-- `npx vitest run` (unit suite): **51 test files, 477 tests passed**, including the tool cabinet registry (5 tests) and the capability inventory evidence rules.
+- `npx vitest run` (unit suite): **57 test files, 606 tests passed**, including the mission unit tests (`src/pcb/missions.test.ts`), the backup mission section (`src/state/backup.test.ts`), the tool cabinet registry, and the capability inventory evidence rules.
 - `npm run typecheck`: **passed**. `npm run build`: **passed**.
-- Playwright, serial, against the dev server with a local Chromium: **72 of 72 passed**, including `tests/browser/workshop-cabinet.spec.ts` (tab opens, available tools hand off to their target, planned tool cannot be opened) and the offline `file://` spec against the packaged 1.9.0 HTML.
-- `npm run release:windows`: built `release/Electronics-Master-Lab-1.10.0-windows.zip` (331,348 bytes; SHA-256 `2842e20ff3e01a785328cd6e5866fd3cec38153c95479e0635a5bd103263bd0c`); `unzip -t` is clean. Not executed on physical Windows.
+- Playwright, serial (`npx playwright test`), against the dev server with a local Chromium build: **79 of 79 passed**, including `tests/browser/pcb-mission.spec.ts` (receipt to verified repair, with a reload mid-repair, a refused reading, wrong and right diagnoses and repairs, the completion report and the bench board returned on leaving; independent practice; assessment; a 390 px layout check) and the updated `tests/browser/workshop-cabinet.spec.ts` (PCB inspection view opens the PCB tab). Playwright's own browser download is blocked in this sandbox, so the run used a Chromium 158 binary from the public npm package `@sparticuz/chromium`.
+- `npm run release:windows`: built `release/Electronics-Master-Lab-1.11.0-windows.zip` (362,361 bytes; SHA-256 `28737dd443232f7f264853719d4cef2383a5672d6d4fc89b7a716c089c9cbc55`); `unzip -t` is clean and the extracted `version.json` reads 1.11.0. Not executed on physical Windows.
+
+Earlier 1.10.0 verification (at commit `da74919`):
+
+- `npx vitest run` (unit suite): **56 test files, 559 tests passed**, including the tool cabinet registry (5 tests) and the capability inventory evidence rules.
+- `npm run typecheck`: **passed**. `npm run build`: **passed**.
+- Playwright, serial, against the dev server with a local Chromium: **75 of 75 passed**, including `tests/browser/workshop-cabinet.spec.ts` (tab opens, available tools hand off to their target, planned tool cannot be opened) and the offline `file://` spec against the packaged 1.9.0 HTML.
+- `npm run release:windows`: built `release/Electronics-Master-Lab-1.10.0-windows.zip` (331,348 bytes; SHA-256 `2842e20ff3e01a785328cd6e5866fd3cec38153c95479e0635a5bd103263bd0c`); `unzip -t` is clean. Not executed on physical Windows. (The archive size and hash recorded at the time of 1.10.0 QA are being reconciled; the 1.11.0 values above are the ones for this release.)
 
 Earlier 1.8.0 verification:
 

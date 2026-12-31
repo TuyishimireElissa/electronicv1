@@ -35,3 +35,20 @@ Not reviewed as a separate body of work. CircuitJS1 and Wokwi were read for inte
 - Constants: copper resistivity (labelled material constant).
 - Ideas: board vocabulary (KiCad), part-graphic conventions (Fritzing), interaction style (CircuitJS1, Wokwi).
 - Code: none copied. Dependencies added: none.
+
+## Step c (1.11.0): fault diagnosis and repair missions
+
+Scope: the mission workflow, the meter's power-isolation rule, and the mission text. The sources below were used for engineering practice only. No text, image or data was copied.
+
+| Source | How it was checked | What was taken | Decision |
+|---|---|---|---|
+| Fluke, *How to test for continuity* https://www.fluke.com/en-us/learn/blog/digital-multimeters/how-to-test-for-continuity | Fetched (primary, manufacturer guidance) | Continuity and resistance need a de-energised circuit; isolate the part from parallel branches; the beep threshold depends on the range | Used for the isolation rule and for the mission's safety text, written in our own words. Recorded as `flukeContinuity` in `src/lab/capabilityInventory.ts` |
+| Search excerpts on PCB multimeter technique (pcbexp.com, venture-mfg.com, siborg.com, bestpcbs.com, pcbgogo.com) | Search excerpts only; pages not fetched; secondary sources | Discharge capacitors before resistance tests; a beep does not prove a rail is free of shorts; probe continuous nets section by section; parallel paths lower in-circuit resistance; continuity does not prove current capacity; OL can mean the manual range is too low; lead resistance is a few tenths of an ohm | Qualitative background only. No numbers from these pages are used in the model or the scoring. Not cited as sources in the code. The lead-resistance and wrist-strap values in them are unverified and are not used |
+| ANSI/ESD S20.20-2021 (search excerpts from the standard's publisher and webstore) | Search excerpts only; no URL recorded | Scope (parts susceptible to at least 100 V HBM and 200 V CDM) and the programme structure: training, grounding, wrist straps and packaging | The mission's ESD steps follow the programme structure only. No certification or compliance claim. The wrist-strap resistance limit quoted by a supplier is unverified and is not used |
+
+Engineering decisions recorded for step c:
+
+- **Power isolation is enforced by the model, not by a message.** In a mission, the supply source is removed from the compiled circuit for passive meter modes. A disabled source would still count as 0 V, so removal is the only way to make the solver see an unpowered board.
+- **Expected values are analytical.** The LED node (2.1304 V) and series current (3/345 A = 8.6957 mA) are derived from the designed component values, not copied from a fixture. An earlier target of 4.66 mA was an arithmetic error and was removed.
+- **The score is a rubric over simulated evidence.** It is not a measure of real-world repair skill, and the explanation says so.
+- **No soldering or thermal physics.** Repairs are model edits. No solder joint, heat, or flux behaviour is simulated, and no claim is made for them.

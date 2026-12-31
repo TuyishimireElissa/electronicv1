@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { SAMPLE_BOARDS } from '../pcb/samples';
 import { usePcbBoard, usePcbProbes, usePcbSolution, setPcbBoard, setPcbProbe } from '../pcb/store';
 import { injectFault, clearFaults, nextFaultId, replaceComponent, resolveFault } from '../pcb/repair';
-import { PCB_METER_MODES, readPcb, type PcbMeterMode } from '../pcb/measure';
+import { PCB_METER_MODES, readPcb, type PcbMeterMode, type ReadOptions } from '../pcb/measure';
+import { missionById } from '../pcb/missions';
+import { hydratePcbMission, notePcbMissionInspection, recordPcbMissionReading, usePcbMissionStore } from '../pcb/missionStore';
+import { PcbMissionPanel } from './PcbMissionPanel';
 import { traceConnection } from '../pcb/trace';
 import {
   bridgeDraft, describeElement, elementOptions, faultCandidates, faultKindLabel, faultLocationLabel, formatMeasurement,
@@ -32,12 +35,23 @@ export function PcbWorkspace() {
   const board = usePcbBoard();
   const { compiled, simulation, error } = usePcbSolution();
   const probes = usePcbProbes();
+  const missionStore = usePcbMissionStore();
+  // During a mission the meter enforces power isolation, and practice tools are paused. The bench does neither.
+  const activeRun = missionStore.activeId ? missionStore.runs[missionStore.activeId] : undefined;
+  const activeMission = activeRun ? missionById(activeRun.missionId) : undefined;
+  const readOptions: ReadOptions = { enforceIsolation: Boolean(activeRun), supplyConnected: activeRun?.supplyConnected ?? true };
+  useEffect(() => { hydratePcbMission(); }, []);
   const [viewMode, setViewMode] = useState<ViewMode>('both');
   const [showSilk, setShowSilk] = useState(true);
   const [showZones, setShowZones] = useState(true);
   const [showFaults, setShowFaults] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
+  /** Selecting an element is an inspection during a mission. On the bench it only selects. */
+  const select = (id: string | null) => {
+    setSelected(id);
+    if (id && activeRun) notePcbMissionInspection(id, new Date().toISOString());
+  };
   const [meterMode, setMeterMode] = useState<PcbMeterMode>('dcv');
   const [candidateKey, setCandidateKey] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -47,7 +61,7 @@ export function PcbWorkspace() {
   const options = useMemo(() => elementOptions(board), [board]);
   const candidates = useMemo(() => faultCandidates(board), [board]);
   const info = selected ? describeElement(board, compiled, simulation, selected) : null;
-  const reading = readPcb(board, compiled, simulation, meterMode, probes.a, probes.b);
+  const reading = readPcb(board, compiled, simulation, meterMode, probes.a, probes.b, readOptions);
   const trace = probes.a && probes.b ? traceConnection(compiled, probes.a, probes.b) : null;
   const nameOf = (id: string | undefined) => (id ? compiled.connectivity.nets.find((net) => net.id === id)?.name ?? id : '—');
   const elementName = (element: string | null) => (element ? describeElement(board, compiled, simulation, element)?.title ?? element : 'none');
@@ -94,10 +108,16 @@ export function PcbWorkspace() {
     setNotice(`Loaded ${next.name}.`);
   };
 
+  const recordMeterReading = () => {
+    if (!probes.a || !probes.b) { setNotice('Place both probes first.'); return; }
+    const result = recordPcbMissionReading({ mode: meterMode, a: probes.a, b: probes.b, value: reading.value, unit: reading.unit, open: reading.value === Infinity, warning: reading.warning }, new Date().toISOString());
+    setNotice(result.message);
+  };
+
   const traceFaults = trace?.throughFaults.map((id) => board.faults.find((fault) => fault.id === id)).filter((fault): fault is PcbFault => Boolean(fault)) ?? [];
   const activeStatus = (fault: PcbFault) => compiled.faults.find((status) => status.faultId === fault.id);
 
-  return <section className="pcb-workspace" aria-label="PCB workspace">
+  return <section className="pcb-workspace" aria-label="PCB workspace" data-mission={activeRun ? activeRun.missionId : undefined}>
     <div className="lab-section-heading">
       <div>
         <span className="eyebrow">PCB WORKSPACE · PHYSICAL BOARD AND ITS ELECTRICAL MODEL</span>
@@ -114,6 +134,8 @@ export function PcbWorkspace() {
     {notice && <div className="pcb-notice" role="status">{notice}</div>}
     {compiled.diagnostics.length > 0 && <ul className="pcb-diagnostics" aria-label="Connectivity diagnostics">{compiled.diagnostics.map((item) => <li key={item}>{item}</li>)}</ul>}
 
+    <PcbMissionPanel board={board} meterMode={meterMode} />
+
     <div className="pcb-grid">
       <div className="pcb-main">
         <div className="pcb-toolbar" role="group" aria-label="View">
@@ -124,7 +146,7 @@ export function PcbWorkspace() {
           </label>
           <label className="pcb-check"><input type="checkbox" checked={showSilk} onChange={(event) => setShowSilk(event.target.checked)} /> Silkscreen</label>
           <label className="pcb-check"><input type="checkbox" checked={showZones} onChange={(event) => setShowZones(event.target.checked)} /> Zones</label>
-          <label className="pcb-check"><input type="checkbox" checked={showFaults} onChange={(event) => setShowFaults(event.target.checked)} /> Fault marks</label>
+          {!activeRun && <label className="pcb-check"><input type="checkbox" checked={showFaults} onChange={(event) => setShowFaults(event.target.checked)} /> Fault marks</label>}
           <label className="pcb-check"><input type="checkbox" checked={showLabels} onChange={(event) => setShowLabels(event.target.checked)} /> Reference labels</label>
         </div>
         <PcbBoardView
@@ -133,13 +155,13 @@ export function PcbWorkspace() {
           layers={layers}
           showSilk={showSilk}
           showZones={showZones}
-          showFaults={showFaults}
+          showFaults={showFaults && !activeRun}
           showLabels={showLabels}
           selected={selected}
           probeA={probes.a}
           probeB={probes.b}
           tracePath={trace?.copperPath ?? []}
-          onSelect={setSelected}
+          onSelect={select}
         />
 
         <div className="pcb-panel pcb-instruments" aria-label="Instrument status for this board">
@@ -157,7 +179,7 @@ export function PcbWorkspace() {
         <div className="pcb-panel">
           <h3>Element</h3>
           <label className="pcb-field">Choose an element
-            <select aria-label="Choose an element" value={selected ?? ''} onChange={(event) => setSelected(event.target.value || null)}>
+            <select aria-label="Choose an element" value={selected ?? ''} onChange={(event) => select(event.target.value || null)}>
               <option value="">None selected</option>
               {(['Pads', 'Tracks', 'Vias', 'Zones'] as const).map((group) => <optgroup key={group} label={group}>
                 {options.filter((option) => option.group === group).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
@@ -192,18 +214,24 @@ export function PcbWorkspace() {
             {reading.warning && <small>{reading.warning}</small>}
             <small>{SIMULATED_LABEL}</small>
           </div>
+          {activeRun && <div className="pcb-probe-row">
+            <Button size="small" onClick={recordMeterReading} disabled={!probes.a || !probes.b || activeRun.status === 'complete' || activeRun.stage === 'receive'}>Record this reading</Button>
+          </div>}
         </div>
 
         <div className="pcb-panel" aria-label="Trace between probes">
           <h3>Trace A to B</h3>
           {trace ? <>
             <p data-testid="trace-result">{trace.message}</p>
-            {traceFaults.length > 0 && <ul>{traceFaults.map((fault) => <li key={fault.id}>{faultKindLabel(fault)}: {faultLocationLabel(board, fault)}</li>)}</ul>}
+            {!activeRun && traceFaults.length > 0 && <ul>{traceFaults.map((fault) => <li key={fault.id}>{faultKindLabel(fault)}: {faultLocationLabel(board, fault)}</li>)}</ul>}
             {trace.copperPath.length > 0 && <p className="pcb-note">Copper path: {trace.copperPath.map((element) => describeElement(board, compiled, simulation, element)?.title ?? element).join(' → ')}</p>}
           </> : <p className="pcb-note">Set both probes to trace a connection between two points.</p>}
         </div>
 
-        <div className="pcb-panel" aria-label="Faults on this board">
+        {activeRun ? <div className="pcb-panel" aria-label="Practice tools paused">
+          <h3>{activeMission?.boardName ?? 'Mission board'}</h3>
+          <p className="pcb-note">The board is a mission board. Its fault is not listed: find it with the instruments. Practice faults and sample boards are paused until you leave the mission.</p>
+        </div> : <div className="pcb-panel" aria-label="Faults on this board">
           <h3>Faults</h3>
           {board.faults.length === 0 && <p className="pcb-note">No faults. The board is the designed circuit.</p>}
           {board.faults.length > 0 && <ul className="pcb-fault-list">
@@ -222,9 +250,9 @@ export function PcbWorkspace() {
             })}
           </ul>}
           {board.faults.length > 0 && <Button size="small" variant="ghost" onClick={restoreDesign}>Restore design (remove all faults)</Button>}
-        </div>
+        </div>}
 
-        <div className="pcb-panel" aria-label="Add a practice fault">
+        {!activeRun && <div className="pcb-panel" aria-label="Add a practice fault">
           <h3>Add a practice fault</h3>
           <label className="pcb-field">Fault
             <select value={candidateKey} onChange={(event) => setCandidateKey(event.target.value)} aria-label="Fault to add">
@@ -240,9 +268,9 @@ export function PcbWorkspace() {
             <Button size="small" variant="ghost" onClick={() => bridge('copper-short')} disabled={!probes.a || !probes.b}>Copper short A↔B</Button>
           </div>
           <p className="pcb-note">Faults are stored on the board, not drawn as decoration. Each one changes the electrical model the solver receives.</p>
-        </div>
+        </div>}
 
-        <div className="pcb-panel" aria-label="Sample boards">
+        {!activeRun && <div className="pcb-panel" aria-label="Sample boards">
           <h3>Sample boards</h3>
           <div className="pcb-probe-row">
             {SAMPLE_BOARDS.map((sample) => <Button key={sample.id} size="small" variant="ghost" onClick={() => loadSample(sample.id)}>Load {sample.create().name}</Button>)}
@@ -252,8 +280,8 @@ export function PcbWorkspace() {
             <Button size="small" variant="danger" onClick={() => loadSample(pendingSample)}>Replace board</Button>
             <Button size="small" variant="ghost" onClick={() => setPendingSample(null)}>Keep current board</Button>
           </div>}
-          <p className="pcb-note">The board is saved in this browser and survives a reload. The full-lab backup does not include the PCB board yet.</p>
-        </div>
+          <p className="pcb-note">The bench board is saved in this browser and survives a reload. The full-lab backup includes PCB mission progress, but not the bench board outside a mission.</p>
+        </div>}
       </aside>
     </div>
   </section>;
