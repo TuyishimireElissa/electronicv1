@@ -179,7 +179,7 @@ export function PcbWorkspace() {
             <Button size="small" variant={activeProbe === 'b' ? 'primary' : 'ghost'} aria-pressed={activeProbe === 'b'} onClick={() => setActiveProbe('b')}>Probe B</Button>
           </>}
         </div>
-        {view3d ? <PcbBench3D board={board} probeA={probes.a} probeB={probes.b} activeProbe={activeProbe} onPick={(id) => setPcbProbe(activeProbe, id)} /> : <PcbBoardView
+        {view3d ? <PcbBench3D board={board} probeA={probes.a} probeB={probes.b} activeProbe={activeProbe} onPick={(id) => setPcbProbe(activeProbe, id)} meterMode={meterMode} onMeterModeChange={setMeterMode} /> : <PcbBoardView
           board={board}
           compiled={compiled}
           layers={layers}

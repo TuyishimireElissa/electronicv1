@@ -103,3 +103,37 @@ test.describe('3D PCB bench on a phone', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('3D multimeter', () => {
+  test('the dial, the 3D buttons and the 2D Function selector share one mode, and the reading performs that mode', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openPcb3d(page);
+    const host = page.getByTestId('pcb-bench3d');
+    await expect(host).toHaveAttribute('data-meter-mode', 'dcv');
+
+    await page.locator('details').filter({ hasText: 'Pick targets without a pointer' }).locator('summary').click();
+    await page.getByRole('button', { name: 'Set probe A to TP1:1, TP1 test point 1' }).click();
+    await page.getByRole('button', { name: 'Probe B', exact: true }).click();
+    await page.getByRole('button', { name: 'Set probe B to J1:2, J1 pad 2' }).click();
+
+    // DC volts from the 5 V supply pin to ground (analytic: the supply is 5 V; track drop is millivolts).
+    await expect(page.getByTestId('pcb-reading').locator('strong')).toHaveText(/^(4\.9\d|5\.0\d|5)(\.\d+)? V$/);
+
+    // A 3D button changes the 2D selector and the dial together.
+    await page.getByRole('button', { name: 'Set multimeter to Resistance' }).click();
+    await expect(host).toHaveAttribute('data-meter-mode', 'resistance');
+    await expect(page.getByLabel('Function')).toHaveValue('resistance');
+    // The board is energised, so the resistance operation is refused from the board state, not performed on a copy.
+    await expect(page.getByTestId('pcb-reading')).toContainText('Energised');
+
+    // The 2D selector changes the dial.
+    await page.getByLabel('Function').selectOption('continuity');
+    await expect(host).toHaveAttribute('data-meter-mode', 'continuity');
+    await expect(page.getByRole('button', { name: 'Set multimeter to Continuity' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'Set multimeter to DC volts' }).click();
+    await expect(page.getByLabel('Function')).toHaveValue('dcv');
+    await expect(page.getByTestId('pcb-reading').locator('strong')).toHaveText(/ V$/);
+    expectNoBrowserErrors(errors);
+  });
+});

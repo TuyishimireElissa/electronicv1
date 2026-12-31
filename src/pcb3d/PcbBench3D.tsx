@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { PcbMeterMode } from '../pcb/measure';
 import type { CopperLayer, PcbBoard } from '../pcb/model';
 import { buildBoardScene, elementAnchor, type BoardScene } from './scene';
+import { MULTIMETER_BODY_MM, MULTIMETER_DIAL, MULTIMETER_TERMINALS, PROBE_TERMINAL, dialPosition } from './multimeter';
 
 /**
- * WebGL 2 view of a PCB. It is a visual layer over the board model: every object carries the model's
- * element id, a click selects that id as the active probe, and probe leads are drawn where the store
- * says they touch. Readings still come from the same store and solver as the 2D board.
- * Rendering happens on demand (camera changes, probe changes, resize), not in a continuous loop.
- * Component bodies are simplified boxes, not manufacturer models.
+ * WebGL 2 view of a PCB and a multimeter. It is a visual layer over the board model: every board object carries
+ * the model's element id, a click selects that id as the active probe, and probe leads run from the meter's
+ * terminals to the probe tips. The meter's dial shows the mode in the store; a change of mode from either
+ * the 3D panel or the 2D Function selector sets the same value. Readings still come from `readPcb` in the store.
+ * Rendering happens on demand (camera changes, probe or mode changes, resize), not in a continuous loop.
+ * Component bodies and the meter are simplified boxes and cylinders, not manufacturer models.
  */
 
 export interface PcbBench3DProps {
@@ -18,6 +21,8 @@ export interface PcbBench3DProps {
   probeB: string | null;
   activeProbe: 'a' | 'b';
   onPick: (elementId: string) => void;
+  meterMode: PcbMeterMode;
+  onMeterModeChange: (mode: PcbMeterMode) => void;
 }
 
 /** True when the browser can create a WebGL 2 context. Evaluated only once per mount. */
@@ -34,6 +39,8 @@ export function webgl2Available(): boolean {
 const MM = 0.1;
 const COPPER_COLOUR: Record<CopperLayer, number> = { 'F.Cu': 0xc98a3c, 'B.Cu': 0x6f8fb3 };
 const PROBE_COLOUR = { a: 0xd7262e, b: 0x202020 } as const;
+/** Gap between the board edge and the meter body, in millimetres. */
+const METER_GAP_MM = 6;
 
 export interface TargetInfo { elementId: string; label: string }
 
@@ -47,11 +54,22 @@ export function pickTargets(scene: BoardScene): TargetInfo[] {
 
 interface Bench {
   setProbes(a: string | null, b: string | null): void;
+  setMeter(mode: PcbMeterMode): void;
   dispose(): void;
   canvas: HTMLCanvasElement;
 }
 
-function createBench(host: HTMLDivElement, board: PcbBoard, onPick: (id: string) => void): Bench {
+function disposeGroupChildren(group: THREE.Group) {
+  while (group.children.length) {
+    const child = group.children.pop()!;
+    if (child instanceof THREE.Mesh) {
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
+  }
+}
+
+function createBench(host: HTMLDivElement, board: PcbBoard, onPick: (id: string) => void, initialMode: PcbMeterMode): Bench {
   const scene3 = buildBoardScene(board);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -59,13 +77,17 @@ function createBench(host: HTMLDivElement, board: PcbBoard, onPick: (id: string)
   const canvas = renderer.domElement;
   const world = new THREE.Scene();
   world.background = new THREE.Color(0x151a21);
+  // Everything below is in board millimetres and scaled down once, so one scene unit is 10 mm.
   const boardGroup = new THREE.Group();
   boardGroup.scale.setScalar(MM);
   world.add(boardGroup);
+
+  const meterOrigin = { x: board.width + METER_GAP_MM + MULTIMETER_BODY_MM.width / 2, z: board.height / 2 };
+  const extentMm = board.width + METER_GAP_MM + MULTIMETER_BODY_MM.width;
+  const centre = new THREE.Vector3((extentMm / 2) * MM, 0, (board.height / 2) * MM);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 500);
-  const centre = new THREE.Vector3((board.width / 2) * MM, 0, (board.height / 2) * MM);
-  // Fit the whole board in view: distance grows with the larger board dimension.
-  const distance = Math.max(board.width, board.height) * MM * 1.15;
+  // Fit the board and the meter: distance grows with the larger extent.
+  const distance = Math.max(extentMm, board.height) * MM * 1.15;
   camera.position.copy(centre).add(new THREE.Vector3(0, distance * 0.9, distance * 0.75));
   world.add(new THREE.HemisphereLight(0xffffff, 0x303640, 1.4));
   const key = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -148,27 +170,65 @@ function createBench(host: HTMLDivElement, board: PcbBoard, onPick: (id: string)
     disposables.push(geometry, material);
   }
 
+  // Multimeter: body, terminals and a dial pointer that turns to the selected mode. Not a board element, so not pickable.
+  const meterGroup = new THREE.Group();
+  meterGroup.position.set(meterOrigin.x, 0, meterOrigin.z);
+  boardGroup.add(meterGroup);
+  const bodyGeometry = new THREE.BoxGeometry(MULTIMETER_BODY_MM.width, MULTIMETER_BODY_MM.height, MULTIMETER_BODY_MM.depth);
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55 });
+  const bodyMesh = new THREE.Mesh(bodyGeometry, bodyMaterial);
+  bodyMesh.position.set(0, MULTIMETER_BODY_MM.height / 2, 0);
+  meterGroup.add(bodyMesh);
+  disposables.push(bodyGeometry, bodyMaterial);
+  const dialGeometry = new THREE.CylinderGeometry(6, 6, 1, 32);
+  const dialMaterial = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.4 });
+  const dialMesh = new THREE.Mesh(dialGeometry, dialMaterial);
+  dialMesh.position.set(0, MULTIMETER_BODY_MM.height + 0.5, -3);
+  meterGroup.add(dialMesh);
+  const pointerGeometry = new THREE.BoxGeometry(0.8, 0.3, 5);
+  const pointerMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f4f4 });
+  const pointerMesh = new THREE.Mesh(pointerGeometry, pointerMaterial);
+  // The pointer is a child of the dial, so the dial's rotation moves it. Its centre is offset from the pivot.
+  pointerMesh.position.set(0, 0.7, -2.5);
+  dialMesh.add(pointerMesh);
+  disposables.push(dialGeometry, dialMaterial, pointerGeometry, pointerMaterial);
+  const terminalGeometry = new THREE.CylinderGeometry(1.6, 1.6, 1, 16);
+  const terminalMaterials = { vOhm: new THREE.MeshStandardMaterial({ color: 0xb3261e }), com: new THREE.MeshStandardMaterial({ color: 0x111111 }) };
+  for (const key of ['vOhm', 'com'] as const) {
+    const terminal = MULTIMETER_TERMINALS[key];
+    const mesh = new THREE.Mesh(terminalGeometry, terminalMaterials[key]);
+    mesh.position.set(terminal.x, MULTIMETER_BODY_MM.height + 0.5, terminal.z);
+    meterGroup.add(mesh);
+  }
+  disposables.push(terminalGeometry, terminalMaterials.vOhm, terminalMaterials.com);
+
+  function setMeter(mode: PcbMeterMode) {
+    // Negative because a clockwise dial turn is a negative rotation about +Y.
+    dialMesh.rotation.y = -(dialPosition(mode).angleDeg * Math.PI) / 180;
+    render();
+  }
+
   function setProbes(a: string | null, b: string | null) {
-    while (probeGroup.children.length) {
-      const child = probeGroup.children.pop()!;
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
-      }
-    }
+    disposeGroupChildren(probeGroup);
     for (const [which, id] of [['a', a], ['b', b]] as const) {
       const point = elementAnchor(scene3, id);
       if (!point) continue;
-      // Probe parts are in board millimetres, like everything in boardGroup (scaled by MM).
-      const lead = new THREE.CylinderGeometry(0.25, 0.25, 9, 8);
-      const tip = new THREE.SphereGeometry(0.5, 12, 10);
+      // Lead from the meter terminal (top of the body) to the probe tip on the board. Board millimetres.
+      const terminal = MULTIMETER_TERMINALS[PROBE_TERMINAL[which]];
+      const start = new THREE.Vector3(meterOrigin.x + terminal.x, MULTIMETER_BODY_MM.height + 0.5, meterOrigin.z + terminal.z);
+      const end = new THREE.Vector3(point.x, 0.5, point.y);
+      const direction = end.clone().sub(start);
+      const length = direction.length();
+      const leadGeometry = new THREE.CylinderGeometry(0.25, 0.25, length, 8);
+      const tipGeometry = new THREE.SphereGeometry(0.5, 12, 10);
       const material = new THREE.MeshStandardMaterial({ color: PROBE_COLOUR[which] });
-      const leadMesh = new THREE.Mesh(lead, material);
-      leadMesh.position.set(point.x + (which === 'a' ? -1.5 : 1.5), 4.5, point.y);
-      const tipMesh = new THREE.Mesh(tip, material);
-      tipMesh.position.set(point.x, 0.25, point.y);
-      probeGroup.add(leadMesh, tipMesh);
-      disposables.push(lead, tip, material);
+      const lead = new THREE.Mesh(leadGeometry, material);
+      lead.position.copy(start).add(end).multiplyScalar(0.5);
+      lead.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      const tip = new THREE.Mesh(tipGeometry, material);
+      tip.position.copy(end);
+      probeGroup.add(lead, tip);
+      disposables.push(leadGeometry, tipGeometry, material);
     }
     render();
   }
@@ -216,54 +276,56 @@ function createBench(host: HTMLDivElement, board: PcbBoard, onPick: (id: string)
 
   const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sizeTo) : null;
   resizeObserver?.observe(host);
+  setMeter(initialMode);
   sizeTo();
 
   return {
     canvas,
     setProbes: (a, b) => setProbes(a, b),
+    setMeter,
     dispose() {
       resizeObserver?.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
       controls.dispose();
       disposables.forEach((item) => item.dispose());
-      while (probeGroup.children.length) {
-        const child = probeGroup.children.pop()!;
-        if (child instanceof THREE.Mesh) {
-          child.geometry.dispose();
-          (child.material as THREE.Material).dispose();
-        }
-      }
+      disposeGroupChildren(probeGroup);
       renderer.dispose();
       canvas.remove();
     },
   };
 }
 
-export function PcbBench3D({ board, probeA, probeB, activeProbe, onPick }: PcbBench3DProps) {
+export function PcbBench3D({ board, probeA, probeB, activeProbe, onPick, meterMode, onMeterModeChange }: PcbBench3DProps) {
   const [supported] = useState(webgl2Available);
   const hostRef = useRef<HTMLDivElement>(null);
   const benchRef = useRef<Bench | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const modeRef = useRef(meterMode);
+  modeRef.current = meterMode;
   const targets = useMemo(() => pickTargets(buildBoardScene(board)), [board]);
 
   useEffect(() => {
     if (!supported || !hostRef.current) return undefined;
-    const bench = createBench(hostRef.current, board, (id) => onPickRef.current(id));
+    const bench = createBench(hostRef.current, board, (id) => onPickRef.current(id), modeRef.current);
     benchRef.current = bench;
     bench.setProbes(probeA, probeB);
     return () => {
       bench.dispose();
       benchRef.current = null;
     };
-    // The bench is rebuilt only when the board changes; probes are applied by the next effect.
+    // The bench is rebuilt only when the board changes; probes and mode are applied by the next effects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supported, board]);
 
   useEffect(() => {
     benchRef.current?.setProbes(probeA, probeB);
   }, [probeA, probeB]);
+
+  useEffect(() => {
+    benchRef.current?.setMeter(meterMode);
+  }, [meterMode]);
 
   if (!supported) {
     return (
@@ -276,11 +338,25 @@ export function PcbBench3D({ board, probeA, probeB, activeProbe, onPick }: PcbBe
 
   return (
     <div className="pcb-panel pcb-bench3d" aria-label="3D PCB bench">
-      <div className="pcb-bench3d-view" ref={hostRef} data-testid="pcb-bench3d" data-probe-a={probeA ?? ''} data-probe-b={probeB ?? ''} />
+      <div className="pcb-bench3d-view" ref={hostRef} data-testid="pcb-bench3d" data-probe-a={probeA ?? ''} data-probe-b={probeB ?? ''} data-meter-mode={meterMode} />
       <p className="pcb-note">
-        Drag to rotate. Click a pad, via or track to set probe {activeProbe.toUpperCase()}. Copper on F.Cu is orange and on B.Cu is blue.
-        Component bodies are simplified boxes.
+        Drag to rotate. Click a pad, via or track to set probe {activeProbe.toUpperCase()}. Probe A runs to the red VΩ terminal and probe B to the black COM terminal.
+        Copper on F.Cu is orange and on B.Cu is blue. The meter dial shows the function that the readings use. Component bodies and the meter are simplified.
       </p>
+      <div className="pcb-view-switch" role="group" aria-label="Meter dial positions">
+        {MULTIMETER_DIAL.map((position) => (
+          <button
+            key={position.mode}
+            type="button"
+            className={position.mode === meterMode ? 'btn btn-primary btn-small' : 'btn btn-ghost btn-small'}
+            aria-pressed={position.mode === meterMode}
+            aria-label={`Set multimeter to ${position.label}`}
+            onClick={() => onMeterModeChange(position.mode)}
+          >
+            {position.label}
+          </button>
+        ))}
+      </div>
       <details>
         <summary>Pick targets without a pointer ({targets.length})</summary>
         <ul className="pcb-bench3d-targets">

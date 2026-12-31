@@ -19,7 +19,7 @@ describe('PcbBench3D', () => {
     // jsdom does not provide WebGL, so the component must take its fallback route and never call three.js.
     expect(webgl2Available()).toBe(false);
     const onPick = vi.fn();
-    render(<PcbBench3D board={led()} probeA={null} probeB={null} activeProbe="a" onPick={onPick} />);
+    render(<PcbBench3D board={led()} probeA={null} probeB={null} activeProbe="a" onPick={onPick} meterMode="dcv" onMeterModeChange={vi.fn()} />);
     expect(screen.getByTestId('pcb-bench3d-unsupported')).toHaveTextContent('3D bench needs WebGL 2');
     expect(screen.getByRole('status')).toHaveTextContent('2D board view');
     expect(onPick).not.toHaveBeenCalled();
