@@ -7,6 +7,9 @@ import type { MeasurementResult, Probe, SimulationResult } from '../../sim/types
 import { estimateMeterUncertainty } from '../../sim/uncertainty';
 import { Icon } from '../Icon';
 import { Badge, Button, Field } from '../ui';
+import { useBreadboardBoard, useBoardProbes } from '../../lab/breadboardStore';
+import { readBoardProbes } from '../../lab/benchProbes';
+import { holeMap } from '../../lab/breadboard';
 
 type Mode = 'dcv' | 'acv' | 'dca' | 'resistance' | 'continuity' | 'diode';
 const modes: { id: Mode; label: string; short: string }[] = [
@@ -25,7 +28,7 @@ function defaultProbes(circuit: ReturnType<typeof useLab>['circuit']): [Probe | 
 }
 
 export function Multimeter({ compact = false, result }: { compact?: boolean; result?: SimulationResult | null }) {
-  const { circuit: studioCircuit, benchCircuit, benchSimulation, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget, settings, notify } = useLab();
+  const { circuit: studioCircuit, benchCircuit, benchSimulation, benchSource, probeA, probeB, setProbeA, setProbeB, probeTarget, setProbeTarget, settings, notify } = useLab();
   // Instrument rack and dock follow the bench source. A repair panel passing its own result keeps its mission circuit.
   const followsBench = result === undefined;
   const circuit = followsBench ? benchCircuit : studioCircuit;
@@ -35,23 +38,31 @@ export function Multimeter({ compact = false, result }: { compact?: boolean; res
   const [held, setHeld] = useState(false);
   const [heldReading, setHeldReading] = useState<MeasurementResult | null>(null);
   const options = useMemo(() => probeOptions(circuit), [circuit]);
+  // On the breadboard bench the probes are holes chosen on the workbench, not component pins.
+  const onBoard = followsBench && benchSource === 'breadboard';
+  const board = useBreadboardBoard();
+  const boardProbes = useBoardProbes();
+  const boardHoles = useMemo(() => holeMap(board.size), [board.size]);
+  const boardHoleLabel = (hole: string | null) => (hole && boardHoles.get(hole)?.label) || '—';
   useEffect(() => {
+    if (onBoard) return;
     const [a, b] = defaultProbes(circuit);
     const validA = probeA && options.some((option) => probeKey(option.probe) === probeKey(probeA));
     const validB = probeB && options.some((option) => probeKey(option.probe) === probeKey(probeB));
     if (!validA && (probeA || a)) setProbeA(a);
     if (!validB && (probeB || b)) setProbeB(b);
-  }, [circuit, options, probeA, probeB, setProbeA, setProbeB]);
+  }, [circuit, options, probeA, probeB, setProbeA, setProbeB, onBoard]);
   useEffect(() => { setRangeIndex(2); setHeld(false); }, [mode]);
 
   const reading = useMemo<MeasurementResult>(() => {
+    if (onBoard) return readBoardProbes(board, circuit, simulation ?? null, mode, boardProbes.a, boardProbes.b);
     if (!probeA || !probeB) return { value: NaN, unit: '', label: 'Select two probes' };
     if (!simulation && (mode === 'dcv' || mode === 'acv')) return { value: NaN, unit: 'V', label: 'Waiting for solver' };
     if (mode === 'dcv' || mode === 'acv') return measureVoltage(simulation!, circuit, probeA, probeB, mode === 'acv' ? 'ac' : 'dc');
     if (mode === 'dca') return measureCurrent(circuit, probeA, probeB);
     if (mode === 'resistance' || mode === 'continuity') return measureResistance(circuit, probeA, probeB);
     return measureDiode(circuit, probeA, probeB);
-  }, [circuit, simulation, probeA, probeB, mode]);
+  }, [circuit, simulation, probeA, probeB, mode, onBoard, board, boardProbes]);
   const displayReading = held && heldReading ? heldReading : reading;
   const range = ranges[mode][Math.min(rangeIndex, ranges[mode].length - 1)];
   const uncertainty = estimateMeterUncertainty(displayReading, range);
@@ -79,8 +90,8 @@ export function Multimeter({ compact = false, result }: { compact?: boolean; res
   return <div className={`instrument multimeter ${compact ? 'compact-instrument' : ''}`}>
     <div className="instrument-heading"><div><span className="eyebrow">VIRTUAL INSTRUMENT · 01</span><h2>Digital multimeter</h2></div><Badge tone={continuity ? 'success' : 'neutral'}>{continuity ? 'CONTINUITY' : mode === 'diode' ? 'JUNCTION' : 'AUTO RANGE'}</Badge></div>
     <div className="mode-grid">{modes.map((item) => <button key={item.id} className={mode === item.id ? 'active' : ''} onClick={() => setMode(item.id)}>{item.short}</button>)}</div>
-    <div className="probe-row"><Field label="Probe A"><select value={probeA ? probeKey(probeA) : ''} onChange={(event) => selectProbe('A', event.target.value)}><option value="">Select terminal</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><button className={`probe-pick ${probeTarget === 'A' ? 'active' : ''}`} onClick={() => setProbeTarget(probeTarget === 'A' ? null : 'A')} title="Click a canvas terminal">A<Icon name="cursor" size={13} /></button><Field label="Probe B"><select value={probeB ? probeKey(probeB) : ''} onChange={(event) => selectProbe('B', event.target.value)}><option value="">Select terminal</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><button className={`probe-pick ${probeTarget === 'B' ? 'active' : ''}`} onClick={() => setProbeTarget(probeTarget === 'B' ? null : 'B')} title="Click a canvas terminal">B<Icon name="cursor" size={13} /></button></div>
-    <div className="probe-caption"><span>{probeA ? probeLabel(circuit, probeA) : 'Probe A not connected'}</span><span>{probeB ? probeLabel(circuit, probeB) : 'Probe B not connected'}</span></div>
+    {!onBoard && <div className="probe-row"><Field label="Probe A"><select value={probeA ? probeKey(probeA) : ''} onChange={(event) => selectProbe('A', event.target.value)}><option value="">Select terminal</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><button className={`probe-pick ${probeTarget === 'A' ? 'active' : ''}`} onClick={() => setProbeTarget(probeTarget === 'A' ? null : 'A')} title="Click a canvas terminal">A<Icon name="cursor" size={13} /></button><Field label="Probe B"><select value={probeB ? probeKey(probeB) : ''} onChange={(event) => selectProbe('B', event.target.value)}><option value="">Select terminal</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field><button className={`probe-pick ${probeTarget === 'B' ? 'active' : ''}`} onClick={() => setProbeTarget(probeTarget === 'B' ? null : 'B')} title="Click a canvas terminal">B<Icon name="cursor" size={13} /></button></div>}
+    {onBoard ? <div className="board-probe-status" role="status"><Icon name="cursor" size={14} /><span>Board probes: <strong>A = {boardHoleLabel(boardProbes.a)}</strong> · <strong>B = {boardHoleLabel(boardProbes.b)}</strong>. Place them on the Breadboard workbench with the Probe A / Probe B tools.</span></div> : null}    <div className="probe-caption"><span>{onBoard ? (boardProbes.a ? `Hole ${boardHoleLabel(boardProbes.a)}` : 'Probe A not on the board') : probeA ? probeLabel(circuit, probeA) : 'Probe A not connected'}</span><span>{onBoard ? (boardProbes.b ? `Hole ${boardHoleLabel(boardProbes.b)}` : 'Probe B not on the board') : probeB ? probeLabel(circuit, probeB) : 'Probe B not connected'}</span></div>
     <div className={`meter-display ${overload ? 'overload' : ''}`}><div className="meter-display-top"><span>{modes.find((item) => item.id === mode)?.label}</span><span>{held ? 'HOLD' : 'AUTO'}</span></div><div className="meter-reading"><strong>{displayValue}</strong><span>{unit}</span></div><div className="meter-display-bottom"><span>Range {range === 2000000 ? '2 MΩ' : formatEngineering(range, unit)}</span><span>{simulation ? 'LIVE' : 'NO DATA'}</span></div></div>
     {!compact && Number.isFinite(uncertainty.expandedUncertainty) && <div className="meter-uncertainty">Estimated expanded uncertainty (k=2): ±{formatEngineering(uncertainty.expandedUncertainty, unit)} <span>educational estimate</span></div>}
     <div className="instrument-controls"><Field label="Range"><select value={rangeIndex} onChange={(event) => setRangeIndex(Number(event.target.value))}>{ranges[mode].map((value, index) => <option key={value} value={index}>{formatEngineering(value, unit)}</option>)}</select></Field><Button size="small" variant="subtle" icon={held ? 'play' : 'pause'} onClick={hold}>{held ? 'Release' : 'Hold'}</Button><Button size="small" variant="ghost" onClick={() => { setHeld(false); setHeldReading(null); notify('Meter hold and warnings cleared.', 'info'); }}>Clear</Button></div>

@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.6.0)
+## Portable Windows release (version 1.7.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.6.0-windows.zip
-release/Electronics-Master-Lab-1.6.0-windows/
+release/Electronics-Master-Lab-1.7.0-windows.zip
+release/Electronics-Master-Lab-1.7.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -47,7 +47,7 @@ release/Electronics-Master-Lab-1.6.0-windows/
 
 To start the lab, extract the **complete ZIP folder** to a writable location, then double-click `START-WINDOWS.cmd`. The default browser opens `index.html`. If the launcher does not open, open `index.html` directly from that folder. The PowerShell alternative is `.\START-WINDOWS.ps1` when PowerShell script execution is permitted. No local web server is required.
 
-The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.6.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
+The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.7.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
 
 ### Download a CI-built release
 
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.6.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.6.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.7.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.7.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.6.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.7.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,15 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.7.0
+
+- **Breadboard probes now reach the instrument rack.** The two probe holes placed with the workbench's Place probe A / Place probe B tools are shared through the breadboard store. When the breadboard source is selected, the dock Multimeter reads those holes directly: DC voltage, resistance, continuity, diode, and DC current use the same board netlist and DC solution as the workbench. The Probe A and Probe B pin pickers are replaced by a board probe status line.
+- **AC voltage is refused on the board.** The dock shows "not modelled on the breadboard bench" instead of inventing a value. Studio schematic AC readings are unchanged.
+- **Probe pins do not leak between circuits.** Studio component-pin probes are no longer overwritten while the breadboard source is active, and they return when the studio source is selected.
+- **Master capability inventory.** `src/lab/capabilityInventory.ts` records 41 items across electronics fundamentals, components, instruments, workshop tools, networking, embedded systems, computer hardware, power, solar and industrial, and project features. Each item carries a status (functional 8, modelled 16, partial 7, planned 10), sources with licence notes, and limitations. `docs/CAPABILITY_INVENTORY.md` is generated from it. A unit test rejects any functional item without an existing test file, any planned item that claims tests, and any validation claim.
+- Research findings are recorded in the inventory's source list. CircuitJS1 is GPL-2.0, so only its concepts are used. ngspice's core is BSD-style, but some parts are GPL or LGPL, so it can only be an optional external tool. Rapier is Apache-2.0 and is a candidate for future mechanical interaction.
+- Not in this release: the full 2.0 workbench, the ESD bench, the PCB repair mission, firmware execution, and academy restructuring. These remain planned, as listed in the roadmap.
 
 ## Release notes — 1.6.0
 
@@ -250,7 +259,12 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.6.0** (shared breadboard bench):
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.7.0** (breadboard probes and capability inventory):
+
+- `npx vitest run` (unit suite): **49 test files, 466 tests passed**, including the breadboard probe reader (6 tests), the shared bench store and source, and the capability inventory evidence rules (10 tests).
+- `npm run typecheck`: **passed**. `npm run build`: **passed**.
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=<local Chromium> LD_LIBRARY_PATH=<libs> npx playwright test --workers=1`: **70 of 70 serial Playwright tests passed**, including `tests/browser/bench-source.spec.ts` (switch, probe holes on the workbench read by the dock, AC refused on the board) and the offline `file://` spec against the packaged 1.7.0 HTML.
+- `npm run release:windows`: built `release/Electronics-Master-Lab-1.7.0-windows.zip`; `unzip -t` is clean. Not executed on physical Windows.
 
 - `npx vitest run` (unit suite): **45 test files, 440 tests passed**, including the switch model (analytic gain, pull-down, MOSFET divider, clamping, challenge, and saved progress) and the catalogue counts (111 entries: 8 functional, 50 behavioral, 53 planned).
 - `npm run typecheck`: **passed**.

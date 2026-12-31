@@ -288,3 +288,7 @@
 .bench-source-note { color: var(--text-soft); font-size: 0.84rem; line-height: 1.4; }
 .bench-source-note strong { color: var(--text); }
 .breadboard-toolbar .bench-source-switch { margin-left: 4px; }
+
+/* Board probe status in the dock Multimeter (1.6.x): probes are holes on the workbench, not component pins. */
+.board-probe-status { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; color: var(--text-soft); font-size: 0.84rem; line-height: 1.4; }
+.board-probe-status strong { color: var(--text); font-weight: 600; }

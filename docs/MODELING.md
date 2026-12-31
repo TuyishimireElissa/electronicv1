@@ -309,3 +309,9 @@ The Multimeter and Oscilloscope measure one of two circuits, selected in the ins
 
 Both paths use the same solver and the same measurement functions. A breadboard divider (1 kΩ over 1 kΩ across 5 V) reads 2.5 V at its midpoint, which a unit test checks. Editing controls never act on the bench circuit. Probes are cleared when the source changes. Instruments outside the bench (Sources, Bode, LCR, counter, logic, thermal camera, component tester) state in the UI that they measure the studio schematic.
 
+## Breadboard probes on the dock Multimeter (1.7.0)
+
+When the breadboard source is selected, the dock Multimeter reads the two probe holes placed on the workbench. `readBoardProbes` in `src/lab/benchProbes.ts` maps the dock modes to the board model: DC voltage to `dcv`, DC current to `current`, resistance to `resistance`, continuity to `continuity`, and diode to `diode`. AC voltage is refused with a warning.
+
+Resistance on the board de-energises the sources as shorts. For the 1 kΩ / 1 kΩ divider, the resistance across R1 is therefore R1 ∥ R2 = 500 Ω, which a unit test checks. DC current on the board has no dedicated test yet.
+

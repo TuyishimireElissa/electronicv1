@@ -51,7 +51,30 @@ export function useBreadboardBoard(): BreadboardState {
   return useSyncExternalStore(subscribe, getBreadboardBoard, getBreadboardBoard);
 }
 
+/** Hole ids where the two meter probes touch the board. Shared by the workbench and the dock Multimeter. Not saved: probes are a session state. */
+export interface BoardProbes { a: string | null; b: string | null }
+let probes: BoardProbes = { a: null, b: null };
+const probeListeners = new Set<() => void>();
+
+export function getBoardProbes(): BoardProbes {
+  return probes;
+}
+
+export function setBoardProbe(which: 'a' | 'b', hole: string | null): void {
+  if (probes[which] === hole) return;
+  probes = { ...probes, [which]: hole };
+  probeListeners.forEach((listener) => listener());
+}
+
+export function useBoardProbes(): BoardProbes {
+  return useSyncExternalStore((listener) => {
+    probeListeners.add(listener);
+    return () => { probeListeners.delete(listener); };
+  }, getBoardProbes, getBoardProbes);
+}
+
 /** Test-only: forget the in-memory copy so the next read reloads from storage. */
 export function resetBreadboardStoreForTests(): void {
   current = null;
+  probes = { a: null, b: null };
 }

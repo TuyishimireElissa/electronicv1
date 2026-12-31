@@ -73,7 +73,7 @@ npm test -- --reporter=dot
 npm run build
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/tmp/chromium LD_LIBRARY_PATH=/tmp/al2023/lib npm run test:browser -- --workers=1
 npm run release:windows
-unzip -t release/Electronics-Master-Lab-1.6.0-windows.zip
+unzip -t release/Electronics-Master-Lab-1.7.0-windows.zip
 ```
 
 The Chromium override is sandbox-specific. Normal development and CI use the Playwright-installed browser. `release:windows` also runs the production build and package script. Inspect screenshots after visual changes and test the exact packaged HTML offline where supported. The tracked offline-release spec builds the package and opens it from `file://` with browser networking disabled.
@@ -140,6 +140,12 @@ The 2.0 request has eight phases. This section records what is verified now and 
 
 1. Complete the Phase 1 audit table for every catalogue item, using the coverage matrix status definitions.
 2. Route the remaining instruments (Sources, Bode, LCR, counter, logic) through the bench circuit, or label them as studio-only where that is the honest answer.
-3. Add probe contact on real breadboard holes for the dock multimeter.
+3. ~~Add probe contact on real breadboard holes for the dock multimeter.~~ Done in 1.7.0: the dock Multimeter reads the workbench probe holes (DC V, resistance, continuity, diode, DC A). AC voltage is refused on the board. See `src/lab/benchProbes.ts`.
 4. Build the workbench scene (ESD bench, storage, tool cabinet) and the tool interactions, one tool at a time, each with a test.
 5. Build one complete low-voltage repair mission only after items 1 to 4.
+
+### Capability inventory (1.7.0)
+
+The master inventory is `src/lab/capabilityInventory.ts`, generated into `docs/CAPABILITY_INVENTORY.md` by `scripts/generate-capability-inventory.ts`. It holds 41 items: 8 functional, 16 modelled, 7 partial, 10 planned. None is validated against hardware or datasheets. The test `src/lab/capabilityInventory.test.ts` enforces the evidence rules and fails on missing test files.
+
+Next, in order: (a) route Sources, LCR, counter, and logic through the bench; (b) build the ESD bench and tool cabinet as one scene; (c) add a PCB model with real tracks and a fault-injection layer shared by the solver; (d) build the low-voltage repair mission on that model.

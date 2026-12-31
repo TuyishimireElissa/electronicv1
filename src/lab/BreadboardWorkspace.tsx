@@ -12,7 +12,7 @@ import {
   boardLedEvidence, type BoardPartKind, type BoardPlacement, type BreadboardHole, type BreadboardSize, type BreadboardState,
 } from './breadboard';
 import { LedRepairPanel } from './LedRepairPanel';
-import { useBreadboardBoard, setBreadboardBoard } from './breadboardStore';
+import { useBreadboardBoard, setBreadboardBoard, useBoardProbes, setBoardProbe } from './breadboardStore';
 import { BenchSourceSwitch } from '../components/instruments/BenchSourceSwitch';
 
 type Tool = 'inspect' | 'probe-a' | 'probe-b';
@@ -38,8 +38,10 @@ export function BreadboardWorkspace() {
   const [pendingHole, setPendingHole] = useState<string | null>(null);
   const [focusedHole, setFocusedHole] = useState('t-0-0');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [probeA, setProbeA] = useState<string | null>(null);
-  const [probeB, setProbeB] = useState<string | null>(null);
+  // Probe holes live in the shared store so the dock Multimeter can read the same probes.
+  const { a: probeA, b: probeB } = useBoardProbes();
+  const setProbeA = (hole: string | null) => setBoardProbe('a', hole);
+  const setProbeB = (hole: string | null) => setBoardProbe('b', hole);
   const [meterMode, setMeterMode] = useState<MeterMode>('dcv');
   const [zoom, setZoom] = useState(1);
   const fileRef = useRef<HTMLInputElement>(null);
