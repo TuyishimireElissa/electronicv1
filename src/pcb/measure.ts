@@ -1,10 +1,11 @@
 import { getComponentDefinition } from '../sim/library';
 import { measureDiode, measureResistance, measureVoltage } from '../sim/measurements';
-import type { MeasurementResult, SimulationResult } from '../sim/types';
+import type { Circuit, MeasurementResult, SimulationResult } from '../sim/types';
 import { FOOTPRINTS } from './footprints';
-import { compileBoard, netProbe, type PcbCompiled } from './compile';
+import { netProbe, type PcbCompiled } from './compile';
 import { netOfElement } from './connectivity';
 import type { PcbBoard } from './model';
+import { boardHasStorage, passiveRefusal, type PowerState } from './power';
 
 /**
  * Multimeter readings on a board. Probes are board elements: a pad, a test point, a track or a via.
@@ -43,16 +44,13 @@ export function parsePadElement(board: PcbBoard, element: string): { componentId
 
 /** Modes that inject the meter's own test signal, so the board must be unpowered first. */
 export const PASSIVE_METER_MODES: readonly PcbMeterMode[] = ['resistance', 'continuity', 'diode'];
-export const ISOLATION_WARNING = 'Power isolation: disconnect the 5 V supply (J1) first. Resistance, continuity and diode readings are refused while the board is powered.';
 
-export interface ReadOptions {
+export interface ReadOptions extends Partial<PowerState> {
   /**
-   * Enforce power isolation: passive modes are refused while the supply is connected. The mission flow sets this.
-   * The bench leaves it off, so its existing readings are unchanged. Those readings already exclude the supply.
+   * The power state the reading is taken in (`supplyConnected`, `charge`). It must match the state the board was
+   * compiled in (`compiled.supplyConnected`), so the instrument measures the circuit that is displayed. The supply
+   * defaults to the compiled state. Charge defaults to charged, the safe state.
    */
-  enforceIsolation?: boolean;
-  /** Whether the supply is connected. Only read when `enforceIsolation` is set. */
-  supplyConnected?: boolean;
 }
 
 /**
@@ -63,16 +61,14 @@ export const CONTINUITY_BEEP_OHMS = 30;
 
 /**
  * Continuity follows the simulated circuit, not only the copper. Probes on one copper net read 0 Ω.
- * Otherwise the resistance between the two nets is measured on the unpowered board, so a modelled short
- * or crack beeps or does not beep according to its resistance. The board is always compiled without its
- * supply here: a continuity test on a powered board would measure a disabled source as a short.
+ * Otherwise the resistance between the two nets is measured on the displayed circuit. The caller has already
+ * checked that the board is isolated, so that circuit is the unpowered one: a disabled source is never measured as a short.
  */
-function readContinuity(board: PcbBoard, netA: string, netB: string, sameNet: boolean): MeasurementResult {
+function readContinuity(circuit: Circuit, netA: string, netB: string, sameNet: boolean): MeasurementResult {
   if (sameNet) return { value: 0, unit: 'Ω', label: 'Continuity', warning: 'Beep · same net' };
   let ohms: number;
   try {
-    const unpowered = compileBoard(board, { supplyConnected: false });
-    ohms = measureResistance(unpowered.circuit, netProbe(netA), netProbe(netB)).value;
+    ohms = measureResistance(circuit, netProbe(netA), netProbe(netB)).value;
   } catch (error) {
     return { value: Number.NaN, unit: 'Ω', label: 'Continuity', warning: error instanceof Error ? error.message : 'Continuity test failed.' };
   }
@@ -96,8 +92,16 @@ export function readPcb(
   if (!elementA || !elementB) {
     return { value: Number.NaN, unit, label: 'Place both probes', warning: 'Choose two pads, test points, tracks or vias for the probes.' };
   }
-  if (options.enforceIsolation && options.supplyConnected && PASSIVE_METER_MODES.includes(mode)) {
-    return { value: Number.NaN, unit, label: mode === 'continuity' ? 'Continuity' : mode === 'diode' ? 'Diode' : 'Resistance', warning: ISOLATION_WARNING };
+  const supplyConnected = options.supplyConnected ?? compiled.supplyConnected;
+  if (supplyConnected !== compiled.supplyConnected) {
+    // The reading must come from the circuit that is displayed. A mismatch is refused, never measured.
+    return { value: Number.NaN, unit, label: mode, warning: 'The meter state does not match the displayed board. Reading refused.' };
+  }
+  if (PASSIVE_METER_MODES.includes(mode)) {
+    const refusal = passiveRefusal({ supplyConnected, charge: options.charge ?? 'charged' }, boardHasStorage(board));
+    if (refusal) {
+      return { value: Number.NaN, unit, label: mode === 'continuity' ? 'Continuity' : mode === 'diode' ? 'Diode' : 'Resistance', warning: refusal };
+    }
   }
   const netA = netOfElement(compiled.connectivity, elementA);
   const netB = netOfElement(compiled.connectivity, elementB);
@@ -111,7 +115,7 @@ export function readPcb(
   if (mode === 'current') return readCurrent(board, compiled, simulation, elementA, elementB, base);
   const a = netProbe(netA);
   const b = netProbe(netB);
-  if (mode === 'continuity') return { ...base, ...readContinuity(board, netA, netB, netA === netB) };
+  if (mode === 'continuity') return { ...base, ...readContinuity(compiled.circuit, netA, netB, netA === netB) };
   try {
     if (mode === 'dcv') {
       if (!simulation) return { ...base, value: Number.NaN, unit, label: 'DC volts', warning: 'The board solver has not produced a result.' };

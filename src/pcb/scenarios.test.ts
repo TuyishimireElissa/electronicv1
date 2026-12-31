@@ -20,7 +20,7 @@ const NOW = '2026-12-30T10:00:00.000Z';
 function measureCheck(board: PcbBoard, check: MissionCheck): { value: number; open: boolean; reading: PcbReading } {
   const supplyConnected = check.mode === 'dcv' || check.mode === 'current';
   const solution = solvePcbBoard(board, { supplyConnected });
-  const reading = readPcb(board, solution.compiled, solution.simulation, check.mode as PcbMeterMode, check.a, check.b, { enforceIsolation: true, supplyConnected });
+  const reading = readPcb(board, solution.compiled, solution.simulation, check.mode as PcbMeterMode, check.a, check.b, { supplyConnected });
   return { value: reading.value, open: reading.value === Infinity, reading };
 }
 
@@ -51,10 +51,11 @@ function perfectRun(mission: MissionDef): PcbMissionRun {
 }
 
 describe('mission catalogue', () => {
-  it('has five distinct scenarios, each with a unique id and a fault on the LED card', () => {
-    expect(MISSIONS.map((mission) => mission.id)).toEqual(['led-open-track', 'led-copper-short', 'led-wrong-value', 'led-failed-led', 'led-cracked-track']);
-    expect(new Set(MISSIONS.map((mission) => mission.fault.kind)).size).toBe(5);
+  it('has six scenarios with unique ids: five on the LED card and one on the transistor switch card', () => {
+    expect(MISSIONS.map((mission) => mission.id)).toEqual(['led-open-track', 'led-copper-short', 'led-wrong-value', 'led-failed-led', 'led-cracked-track', 'transistor-open-base']);
+    expect(new Set(MISSIONS.slice(0, 5).map((mission) => mission.fault.kind)).size).toBe(5);
     expect(missionById('led-cracked-track')?.fault.kind).toBe('resistive-track');
+    expect(missionById('transistor-open-base')?.base().name).toBe('Transistor switch card');
   });
 
   for (const mission of MISSIONS) {
@@ -71,7 +72,7 @@ describe('mission catalogue', () => {
       });
 
       it('the repaired board is the same sample design with the fault removed', () => {
-        expect(buildMissionBoard(mission, [mission.fault.id])).toEqual({ ...createLedCard(), name: mission.boardName, faults: [] });
+        expect(buildMissionBoard(mission, [mission.fault.id])).toEqual({ ...mission.base(), name: mission.boardName, faults: [] });
       });
 
       it('the correct answer names an element the fault touches', () => {
@@ -217,9 +218,12 @@ describe('each check gets its own reading when two checks measure the same nets'
 describe('scenario persistence', () => {
   it('a started run for each scenario survives the sanitiser and rebuilds its faulty board', () => {
     for (const mission of MISSIONS) {
+      // Each scenario starts from empty storage. Otherwise a mission left active by the previous one refuses the start,
+      // and the board check would pass on the old board.
+      localStorage.clear();
       resetPcbMissionStoreForTests();
       resetPcbStoreForTests();
-      startPcbMission(mission.id, 'independent', NOW);
+      expect(startPcbMission(mission.id, 'independent', NOW).ok).toBe(true);
       acknowledgePcbMission(true, NOW);
       const store = getPcbMissionStore();
       expect(sanitizePcbMissionStore(JSON.parse(JSON.stringify(store)))).toEqual(store);

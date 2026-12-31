@@ -414,3 +414,11 @@ This is an educational simulator, not a certification-grade SPICE engine. The co
 - The local tutor and diagnosis rubric are deterministic training aids, not remote AI or an authoritative fault diagnosis.
 
 Always treat results as learning aids rather than hardware design or safety validation.
+
+## Work in progress: 1.13.0 (not released)
+
+The version is still 1.12.0. The repository now has a shared power-state rule for PCB measurements (resistance, continuity and
+diode are refused while the board is energised or charged), and a second board: the transistor switch card, with a beginner
+repair mission. Multi-fault missions, reversed polarity, research for domains D–H and Rwanda requirements, and the 1.13.0 release
+are not done. See `docs/DEVELOPMENT_ROADMAP.md` for the status of each part. The simulation is software only. No physical Windows run,
+hardware validation or physical repair qualification is claimed.

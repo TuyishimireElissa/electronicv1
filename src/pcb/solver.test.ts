@@ -260,12 +260,12 @@ describe('board meter readings', () => {
     expect(meter(board, 'resistance', 'R1:1', 'R1:2').value).toBeCloseTo(1000, 3);
   });
 
-  it('diode: the reading is the diode in parallel with every other path on the board', () => {
-    // During a diode test the board's own 5 V source is disabled, which leaves R1 (330 Ω) from the anode
-    // to 0 V in parallel with the LED. The 1 mA test current therefore splits, and almost all of it goes
-    // through R1 because the LED is barely conducting at 0.33 V. This is the same rule as the studio meter.
+  it('diode: on the isolated board R1 has no return path, so the reading is the LED alone at vf + rd·I = 2.015 V', () => {
+    // With the supply disconnected (J1 out of the circuit), R1 is joined only to the VCC net, which has no other
+    // connection. The earlier 0.33 V value came from an energised compile in which the disabled source behaved as a
+    // short, so R1 returned to 0 V. That reading is refused now: a passive test is taken only on the isolated board.
     const board = createLedCard();
-    expect(meter(board, 'diode', 'D1:1', 'D1:2').value).toBeCloseTo(0.001 * 330, 2);
+    expect(meter(board, 'diode', 'D1:1', 'D1:2').value).toBeCloseTo(2 + 15 * 0.001, 3);
   });
 
   it('diode: a lone LED reads its forward voltage at the 1 mA test current', () => {

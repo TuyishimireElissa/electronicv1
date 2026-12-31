@@ -232,3 +232,34 @@ Not done in this stage (planned, prioritised):
 3. **Research for domains D to H** (embedded, computer hardware, power and solar, industrial control, advanced fields). Each needs primary sources, a licence record and a decision before any content is added. Rwanda electrical and safety requirements need authoritative sources before any statement is made.
 4. **Virtual household and high-energy DC modules.** Virtual only, no live-work instructions, and only after step 3 research.
 5. **Desktop tab-strip overflow.** The professional tab strip extends past the right edge at 1440 px (a 154 px horizontal overflow was measured on the PCB tab). Not confirmed as pre-existing against 1.11.0. To check and fix in the next stage.
+
+## Electronics Master Lab 1.13.0 — in progress (not released)
+
+Status at the time of writing. The version is still 1.12.0 and no 1.13.0 portable release has been built. The
+release gate (typecheck, unit tests, browser tests, build, Windows package) runs only after every part below is
+complete or is labelled as not done.
+
+Done in this cycle:
+
+- **Shared power state (Part 2).** The PCB bench and the missions use one rule in `src/pcb/power.ts`. Resistance, continuity
+  and diode readings are refused while the board is energised, or while a capacitor holds stored charge. Only an isolated
+  board takes passive readings. The reading is taken on the displayed circuit, so no hidden unpowered copy is measured.
+  The bench has a supply switch and a discharge action. Tests: `src/pcb/power.test.ts`, `src/pcb/solver.test.ts`,
+  `src/pcb/missions.test.ts`, `tests/browser/pcb-power.spec.ts`.
+- **Second board (Part 4, partial).** The transistor switch card (`createTransistorCard`) is a different topology: base
+  drive through an NPN sets the LED current. Its expected values are analytic (diode equation, library parameters) and
+  tested in `src/pcb/transistorCard.test.ts`. A beginner repair mission (`transistor-open-base`) uses the same workshop
+  tools and mission rules as the LED card, and runs end to end in `tests/browser/pcb-transistor.spec.ts`.
+- **Board-agnostic missions (Part 3, partial).** Each mission builds its board from `mission.base()`. The engine has no LED
+  logic; the LED-specific tests now check each check's elements against that mission's own board.
+
+Not done in this cycle (honest status):
+
+- **Multi-fault missions (Part 5)**: planned, not built. Missions still hold one hidden fault. See the inventory item `pcb-multi-fault`.
+- **Reversed polarity**: planned, not built. See `pcb-reversed-polarity`.
+- **Full board and mission definition fields (Part 3)**: metadata, pads and nets are generated from the data, but a
+  registry with difficulty, hints per board and scoring per board is not built.
+- **Research for domains D–H and Rwanda electrical and safety requirements (Part 6)**: not done in this cycle. No new sources
+  were fetched for this step, and no new source is recorded in `docs/ENGINEERING_RESEARCH.md` for it.
+- **Unified architecture document, visual interaction and curriculum (Parts 7–9)**: not done in this cycle.
+- **Windows portable release for 1.13.0 (Part 12)**: not built. No version bump has been made.

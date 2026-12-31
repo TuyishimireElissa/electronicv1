@@ -45,3 +45,14 @@ Access date 2026-12-30 for all entries.
 - No household or mains-voltage content, and no real-world electrical instruction, was added. Any future household module will be virtual only. Any future real-world instruction must stress qualified supervision, isolation, protection and local requirements. Rwanda electrical and safety requirements have **not** been researched in this cycle, and no legal or standards claim is made about them.
 - No simulation accuracy claim for any instrument. Readings are simulated against the board model.
 - No physical Windows execution, no hardware validation, no calibrated instrument, no physical repair qualification.
+
+## 1.13.0 status (in progress)
+
+No new research source was fetched in this step. Domains D (embedded), E (computer hardware), F (DC, batteries, solar, AC,
+household, UPS and drives), G (industrial and PLC) and H (advanced) remain at their 1.12.0 status. None of them is
+implemented. The Rwanda electrical and safety requirements are not researched in this document yet. Any future entry must
+record title, publisher, URL, access date and the supported claim, and must separate verified facts, proposals and
+assumptions.
+
+The transistor board added in 1.13.0 uses the library's NPN model. Its source is the project's own model documentation
+(`src/sim/library.ts`), not an external datasheet, so it is recorded as an internal source.

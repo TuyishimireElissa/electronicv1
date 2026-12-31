@@ -5,6 +5,7 @@ import { compileBoard, type CompileOptions, type PcbCompiled } from './compile';
 import { sanitizeFaults } from './faults';
 import { createLedCard } from './samples';
 import { isValidPcbBoard, type PcbBoard } from './model';
+import { boardHasStorage, chargeAfterSupply, type ChargeState, type PowerState } from './power';
 
 /**
  * The shared PCB board. The PCB workspace edits it (replacing parts, reverting faults, injecting
@@ -67,14 +68,55 @@ export function usePcbBoard(): PcbBoard {
  */
 let supplyConnected = true;
 
+/**
+ * Stored charge on the board's capacitors. The supply is not saved, so every load starts connected, and a connected
+ * supply charges the board. The charge is therefore not saved either: after a reload it starts charged, which blocks
+ * passive readings until the learner discharges the board. That is the safe direction for an unknown state.
+ */
+let charge: ChargeState = 'charged';
+/**
+ * The power state as one object. useSyncExternalStore needs a stable snapshot: a new object on every read would
+ * re-render forever. The object is replaced only when the supply or the charge changes.
+ */
+let powerSnapshot: PowerState = { supplyConnected, charge };
+
+function refreshPowerSnapshot(): void {
+  if (powerSnapshot.supplyConnected !== supplyConnected || powerSnapshot.charge !== charge) {
+    powerSnapshot = { supplyConnected, charge };
+  }
+}
+
 export function getPcbSupplyConnected(): boolean {
   return supplyConnected;
 }
 
+export function getPcbPowerState(): PowerState {
+  return powerSnapshot;
+}
+
+/**
+ * Connects or disconnects the board's supply. Connecting charges any storage on the board. Disconnecting keeps
+ * the charge until the learner discharges it.
+ */
 export function setPcbSupplyConnected(connected: boolean): void {
   if (supplyConnected === connected) return;
   supplyConnected = connected;
+  charge = chargeAfterSupply(connected, charge);
+  refreshPowerSnapshot();
   listeners.forEach((listener) => listener());
+}
+
+/**
+ * Discharges the board's stored charge. Refused while the supply is connected, because a connected supply
+ * keeps the storage charged.
+ */
+export function dischargePcbStorage(): { ok: boolean; message: string } {
+  if (supplyConnected) return { ok: false, message: 'Disconnect the supply (J1) before discharging.' };
+  if (!boardHasStorage(getPcbBoard())) return { ok: true, message: 'This board has no storage to discharge.' };
+  charge = 'discharged';
+  refreshPowerSnapshot();
+  listeners.forEach((listener) => listener());
+  return { ok: true, message: 'Stored charge discharged.' };
 }
 
 export interface PcbSolution {
@@ -106,6 +148,10 @@ export function solvePcbBoard(board: PcbBoard, options: CompileOptions = {}): Pc
     cache.set(board, solution);
   }
   return solution;
+}
+
+export function usePcbPowerState(): PowerState {
+  return useSyncExternalStore(subscribe, getPcbPowerState, getPcbPowerState);
 }
 
 export function usePcbSolution(): PcbSolution {
@@ -143,4 +189,6 @@ export function resetPcbStoreForTests(): void {
   current = null;
   probes = { a: null, b: null };
   supplyConnected = true;
+  charge = 'charged';
+  refreshPowerSnapshot();
 }

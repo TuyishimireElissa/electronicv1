@@ -36,6 +36,8 @@ export interface FaultLink {
 }
 
 export interface PcbCompiled {
+  /** Whether the 5 V supply was included. A passive reading is taken only on an unpowered compile. */
+  supplyConnected: boolean;
   circuit: Circuit;
   connectivity: Connectivity;
   faults: FaultStatus[];
@@ -206,5 +208,5 @@ export function compileBoard(board: PcbBoard, options: CompileOptions = {}): Pcb
     components: circuitComponents,
     wires,
   };
-  return { circuit, connectivity, faults: statuses, links: elementFaults, diagnostics };
+  return { supplyConnected, circuit, connectivity, faults: statuses, links: elementFaults, diagnostics };
 }

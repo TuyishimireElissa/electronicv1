@@ -77,7 +77,7 @@ test('a learner receives a faulty LED card, finds the fault with the meter, repa
 
   // Power isolation: a resistance reading on a powered board is refused and counted.
   await measure(page, { mode: 'resistance', a: 'R1:1', b: 'R1:2' });
-  await expect(meterNotice(page)).toContainText('Reading refused: Power isolation');
+  await expect(meterNotice(page)).toContainText('Reading refused: Energised');
   await expect(activeMission(page)).toContainText('1 refused');
 
   // Disconnect J1, then the passive tests are allowed.

@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { SAMPLE_BOARDS } from '../pcb/samples';
-import { usePcbBoard, usePcbProbes, usePcbSolution, setPcbBoard, setPcbProbe } from '../pcb/store';
+import { usePcbBoard, usePcbPowerState, usePcbProbes, usePcbSolution, setPcbBoard, setPcbProbe, setPcbSupplyConnected, dischargePcbStorage } from '../pcb/store';
+import { POWER_STATUS_LABEL, boardHasStorage, powerStatus } from '../pcb/power';
 import { injectFault, clearFaults, nextFaultId, replaceComponent, resolveFault } from '../pcb/repair';
 import { PCB_METER_MODES, readPcb, type PcbMeterMode, type ReadOptions } from '../pcb/measure';
 import { missionById } from '../pcb/missions';
-import { hydratePcbMission, notePcbMissionInspection, recordPcbMissionReading, usePcbMissionStore } from '../pcb/missionStore';
+import { hydratePcbMission, notePcbMissionInspection, recordPcbMissionReading, setPcbMissionSupply, usePcbMissionStore } from '../pcb/missionStore';
 import { PcbMissionPanel } from './PcbMissionPanel';
 import { traceConnection } from '../pcb/trace';
 import {
@@ -36,10 +37,28 @@ export function PcbWorkspace() {
   const { compiled, simulation, error } = usePcbSolution();
   const probes = usePcbProbes();
   const missionStore = usePcbMissionStore();
-  // During a mission the meter enforces power isolation, and practice tools are paused. The bench does neither.
+  // Bench and mission share one power state. Passive meter modes are allowed only when the board is isolated.
+  const power = usePcbPowerState();
   const activeRun = missionStore.activeId ? missionStore.runs[missionStore.activeId] : undefined;
   const activeMission = activeRun ? missionById(activeRun.missionId) : undefined;
-  const readOptions: ReadOptions = { enforceIsolation: Boolean(activeRun), supplyConnected: activeRun?.supplyConnected ?? true };
+  const readOptions: ReadOptions = { supplyConnected: power.supplyConnected, charge: power.charge };
+  const hasStorage = boardHasStorage(board);
+  const status = powerStatus(power, hasStorage);
+  /** The supply switch. During a mission it also updates the saved run, so a reload keeps the same supply state. */
+  const toggleSupply = () => {
+    const next = !power.supplyConnected;
+    if (activeRun) {
+      const result = setPcbMissionSupply(next, new Date().toISOString());
+      setNotice(result.message);
+      return;
+    }
+    setPcbSupplyConnected(next);
+    setNotice(next ? 'Supply connected to J1. The board is energised.' : 'Supply disconnected from J1. The board is de-energised.');
+  };
+  const discharge = () => {
+    const result = dischargePcbStorage();
+    setNotice(result.message);
+  };
   useEffect(() => { hydratePcbMission(); }, []);
   const [viewMode, setViewMode] = useState<ViewMode>('both');
   const [showSilk, setShowSilk] = useState(true);
@@ -199,6 +218,20 @@ export function PcbWorkspace() {
             <Button size="small" variant="ghost" onClick={() => { setPcbProbe('a', null); setPcbProbe('b', null); }}>Clear probes</Button>
           </div>
           <p className="pcb-note">Probe A: {elementName(probes.a)} · Probe B: {elementName(probes.b)}</p>
+        </div>
+
+        <div className="pcb-panel" aria-label="Power state">
+          <h3>Power state</h3>
+          <div className="pcb-reading" data-testid="pcb-power-status" data-status={status}>
+            <strong>{POWER_STATUS_LABEL[status]}</strong>
+            <small>{status === 'energised' ? 'Passive modes (resistance, continuity, diode) are refused.' : status === 'isolated-charged' ? 'Charge is stored in the capacitors. Passive modes are refused until it is discharged.' : 'Passive modes are allowed on this isolated board.'}</small>
+          </div>
+          <div className="pcb-probe-row">
+            <Button size="small" variant={power.supplyConnected ? 'ghost' : 'primary'} onClick={toggleSupply} disabled={activeRun?.status === 'complete'}>
+              {power.supplyConnected ? 'Disconnect supply (J1)' : 'Connect supply (J1)'}
+            </Button>
+            {hasStorage && <Button size="small" variant="ghost" onClick={discharge} disabled={power.supplyConnected || power.charge === 'discharged'}>Discharge stored charge</Button>}
+          </div>
         </div>
 
         <div className="pcb-panel" aria-label="Board meter">

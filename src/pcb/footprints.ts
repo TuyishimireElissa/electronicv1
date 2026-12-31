@@ -5,7 +5,7 @@ import type { CopperLayer } from './model';
  * not taken from a manufacturer datasheet or an IPC land-pattern table. Pad numbers are the
  * physical pad names; `pin` names the solver terminal the pad electrically connects to.
  */
-export type FootprintId = 'axial-400' | 'smd-0805' | 'led-5mm' | 'header-2' | 'test-point';
+export type FootprintId = 'axial-400' | 'smd-0805' | 'led-5mm' | 'header-2' | 'test-point' | 'to-92';
 
 export interface FootprintPad {
   number: string;
@@ -87,6 +87,19 @@ export const FOOTPRINTS: Record<FootprintId, Footprint> = {
     pads: [
       { number: '1', x: 0, y: 0, shape: 'circle', width: 1.7, height: 1.7, layers: THT, drill: 1.0, pin: '+', label: '+' },
       { number: '2', x: 0, y: 2.54, shape: 'circle', width: 1.7, height: 1.7, layers: THT, drill: 1.0, pin: '-', label: '−' },
+    ],
+  },
+  'to-92': {
+    id: 'to-92',
+    name: 'Three-pin transistor, in-line',
+    description: 'Three in-line through-hole pads for a small transistor: pad 1 is emitter, pad 2 base, pad 3 collector. Spacing is an educational value, not a datasheet dimension.',
+    body: { shape: 'rect', width: 4.5, height: 3.5 },
+    tht: true,
+    refOffset: { x: 0, y: -2.6 },
+    pads: [
+      { number: '1', x: -2.54, y: 0, shape: 'circle', width: 1.6, height: 1.6, layers: THT, drill: 0.8, pin: 'E', label: 'E' },
+      { number: '2', x: 0, y: 0, shape: 'circle', width: 1.6, height: 1.6, layers: THT, drill: 0.8, pin: 'B', label: 'B' },
+      { number: '3', x: 2.54, y: 0, shape: 'circle', width: 1.6, height: 1.6, layers: THT, drill: 0.8, pin: 'C', label: 'C' },
     ],
   },
   'test-point': {

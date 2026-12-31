@@ -197,3 +197,39 @@ Verification needs a reading after the repair for every verification check. A ve
 - `src/pcb/missions.test.ts` and `src/pcb/solver.test.ts`: updated for the new element rule and the continuity behaviour.
 - `tests/browser/pcb-scenarios.spec.ts` (3 tests): five scenarios offered and no assignment names its fault; a full copper-short run (inspect, measure supply on and off, diagnose with a wrong kind refused, repair with a wrong method refused, verify, report); the failed LED diode test reads OL.
 - The 1.11.0 open-track browser flow (`tests/browser/pcb-mission.spec.ts`) still passes unchanged.
+
+## 1.13.0 update (in progress): shared power state and the second board
+
+### Power state
+
+`src/pcb/power.ts` is the single rule for the bench and the missions. Its states:
+
+- **Energised**: the 5 V supply (J1) is connected. Passive modes (resistance, continuity, diode) are refused with a reason.
+- **Isolated, stored charge**: the supply is disconnected, but the board has a capacitor that still holds charge. Passive modes are refused until the learner discharges it.
+- **Isolated**: the supply is disconnected and there is no stored charge. Passive modes are allowed.
+
+The store (`src/pcb/store.ts`) holds the supply and the charge in one place. Connecting the supply charges storage, and disconnecting
+keeps the charge until the discharge action runs. The charge is not saved: a reload starts charged, which is the safe state
+for an unknown charge. The supply is also not saved, so a reload starts energised.
+
+`readPcb` checks that the requested state matches the compiled circuit (`PcbCompiled.supplyConnected`). A mismatch is refused,
+never measured. Continuity uses the compiled circuit directly, because the rule guarantees that it is the isolated one.
+
+### Second board: the transistor switch card
+
+`createTransistorCard` (in `src/pcb/samples.ts`) has a 5 V supply, a 10 kΩ base resistor (R2), an NPN transistor (Q1, TO-92
+style footprint with pads E, B and C), a 330 Ω series resistor (R1), a red LED (D1), three test points and a GND plane on the
+bottom layer. The base drive sets the LED current through the transistor, so the board does not share the LED card's logic.
+
+Analytic design values (library defaults: β = 100, saturation 0.2 V, I_S = 1e-14 A, V_T = 25 mV):
+
+- Base-emitter voltage V_BE ≈ 0.6126 V; base current I_B ≈ 0.439 mA.
+- LED current I ≈ 8.58 mA; collector saturation voltage V_CE ≈ 0.039 V; LED anode ≈ 2.17 V.
+
+The hidden fault in `transistor-open-base` is an open track (T8) in the base drive. With it, the base drive reads 5 V, the base
+pad floats to about 0 V, the LED current is zero, and the continuity from the base test point to the transistor base is open.
+
+### Limits of this stage
+
+- Only single-fault missions are built. Multi-fault is planned.
+- The NPN is the library's forward-active model. It is a DC operating point, not a transient or thermal model.

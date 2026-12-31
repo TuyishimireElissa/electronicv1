@@ -2,7 +2,7 @@ import { netOfElement, type Connectivity } from './connectivity';
 import { FAULT_KIND_INFO, type ElementRef, type FaultKind, type PcbFault } from './faults';
 import { FOOTPRINTS } from './footprints';
 import { formatMeasurement } from './inspect';
-import { createLedCard } from './samples';
+import { createLedCard, createTransistorCard } from './samples';
 import type { PcbBoard } from './model';
 import { CONTINUITY_BEEP_OHMS, type PcbMeterMode } from './measure';
 
@@ -444,7 +444,86 @@ export const LED_CRACKED_TRACK_MISSION: MissionDef = {
   },
 };
 
-export const MISSIONS: MissionDef[] = [LED_OPEN_TRACK_MISSION, LED_COPPER_SHORT_MISSION, LED_WRONG_VALUE_MISSION, LED_FAILED_LED_MISSION, LED_CRACKED_TRACK_MISSION];
+// ---------------------------------------------------------------- transistor switch card (second board)
+// A different topology from the LED card: the LED current is set by base drive through an NPN, not by a direct path.
+// Expected values are analytic from the design (see createTransistorCard). The base-emitter voltage comes from the
+// diode equation with the library defaults (I_S = 1e-14 A, V_T = 25 mV), solved by bisection in the test.
+
+const SWITCH_BASE_V = 0.6126; // V_BE at I_B = (5 V − V_BE) / 10 kΩ, from the diode equation
+const SWITCH_BASE_A = (5 - SWITCH_BASE_V) / 10000;
+const SWITCH_LED_A = 3 / (345 + 0.2 / (100 * SWITCH_BASE_A)); // 3 V over (330 Ω + 15 Ω), plus the saturation drop V_CE = 0.2·I/(β·I_B)
+const SWITCH_COLLECTOR_V = 0.2 * SWITCH_LED_A / (100 * SWITCH_BASE_A);
+
+export const TRANSISTOR_OPEN_BASE_MISSION: MissionDef = {
+  id: 'transistor-open-base',
+  base: createTransistorCard,
+  title: 'Transistor switch: LED stays dark',
+  summary: 'A transistor switch card does not light its LED. The base drive is missing. Find the fault, repair it and prove the switch works again.',
+  boardName: 'Transistor switch card',
+  assignment: {
+    identification: 'Board: Transistor switch card 1.0 · Job SW-NPN-0207 · Returned from a test rig',
+    description: 'A two-layer card, 50 × 26 mm. A 5 V supply header (J1) feeds a 10 kΩ base resistor (R2) and a 330 Ω series resistor (R1). The base resistor drives an NPN transistor (Q1). The transistor switches the red LED (D1) to GND through the GND plane on the bottom layer.',
+    reportedProblem: 'The LED stays dark whenever the 5 V supply is connected.',
+    symptoms: ['The LED is dark with the supply on.', 'No burn marks, smell or heat reported.', 'The card was not dropped or modified, according to the customer.'],
+    operatingConditions: ['Bench supply at 5 V DC, room temperature.', 'Only the J1 header is used. No external loads are connected.'],
+    tools: ['Board meter: DC volts, resistance, continuity, diode and DC current.', 'Element inspector and trace.', 'Supply switch on J1.', 'ESD mat and wrist strap from the cabinet.'],
+    safety: ['Disconnect the supply before any resistance, continuity or diode reading. The meter refuses those readings on a powered board.', 'Never place the current meter across the supply or a live node.', 'Handle the card only with an ESD strap and mat.', 'This is a simulated board. No hardware is involved.'],
+    objectives: ['Inspect the board before you measure, and say what you saw.', 'Choose the instrument and mode for each check.', 'Identify the faulty element and the kind of failure, supported by readings.', 'Repair the board in the model.', 'Verify recovery with repeated readings.'],
+    designData: ['Supply: 5 V DC on J1 pin 1, GND on J1 pin 2.', 'R2: 10 kΩ base resistor, 5 % tolerance (designed value).', 'Q1: NPN transistor, β = 100, saturation about 0.2 V (library model).', 'R1: 330 Ω. D1: red LED, forward voltage 2 V, dynamic resistance 15 Ω.'],
+    expectedOutcome: `The transistor saturates. The base sits at about ${SWITCH_BASE_V.toFixed(2)} V, the collector at about ${SWITCH_COLLECTOR_V.toFixed(2)} V, and the LED conducts at about ${(SWITCH_LED_A * 1000).toFixed(1)} mA.`,
+  },
+  safetyChecklist: [
+    'I will disconnect the supply before any resistance, continuity or diode reading.',
+    'I will not place the current meter across the supply or a live node.',
+    'I understand this is a simulated board. The result is not a hardware measurement.',
+  ],
+  fault: { id: 'F1', kind: 'open-track', trackId: 'T8', gapMm: 0.4 },
+  correct: { kind: 'open-track', elementId: 'T8' },
+  inspectionAreas: [
+    { id: 'supply', label: 'Supply header J1', elements: ['J1:1', 'J1:2'] },
+    { id: 'base-resistor', label: 'Base resistor R2', elements: ['R2:1', 'R2:2'] },
+    { id: 'transistor', label: 'Transistor Q1 (E, B, C pads)', elements: ['Q1:1', 'Q1:2', 'Q1:3'] },
+    { id: 'led', label: 'LED D1 and series resistor R1', elements: ['D1:1', 'D1:2', 'R1:1', 'R1:2'] },
+    { id: 'base-track', label: 'Base drive copper from R2 to the transistor base', elements: ['T7', 'T8', 'T9'] },
+    { id: 'collector', label: 'Collector copper from the LED cathode to Q1', elements: ['T5', 'T6'] },
+    { id: 'return', label: 'Emitter return via V1 and the GND plane', elements: ['T10', 'V1', 'T11', 'V2'] },
+    { id: 'test-points', label: 'Test points TP1, TP2 and TP3', elements: ['TP1:1', 'TP2:1', 'TP3:1'] },
+  ],
+  checks: [
+    { id: 'supply-rail', label: 'Supply rail at TP1 (GND reference J1:2)', phase: 'diagnostic', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'base-node', label: 'Base drive at TP2 to GND', phase: 'diagnostic', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: true },
+    { id: 'led-anode', label: 'LED anode D1 pad 1 to GND', phase: 'diagnostic', mode: 'dcv', a: 'D1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: true },
+    { id: 'led-current', label: 'Current through the LED (D1 pads)', phase: 'diagnostic', mode: 'current', a: 'D1:1', b: 'D1:2', expect: { kind: 'value', value: 0, tolerance: 0.0001 }, symptom: true },
+    { id: 'base-continuity', label: 'Continuity TP2 to the transistor base (supply off)', phase: 'diagnostic', mode: 'continuity', a: 'TP2:1', b: 'Q1:2', expect: { kind: 'open' }, symptom: true },
+    { id: 'r2-resistance', label: 'Resistance of R2 (supply off)', phase: 'diagnostic', mode: 'resistance', a: 'R2:1', b: 'R2:2', expect: { kind: 'value', value: 10000, tolerance: 100 }, symptom: false },
+    { id: 'v-supply', label: 'Supply rail at TP1', phase: 'verification', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'v-base', label: 'Base drive at TP2 to GND', phase: 'verification', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: SWITCH_BASE_V, tolerance: 0.01 }, symptom: false },
+    { id: 'v-collector', label: 'Collector at TP3 to GND', phase: 'verification', mode: 'dcv', a: 'TP3:1', b: 'J1:2', expect: { kind: 'value', value: SWITCH_COLLECTOR_V, tolerance: 0.01 }, symptom: false },
+    { id: 'v-current', label: 'Current through the LED (D1 pads)', phase: 'verification', mode: 'current', a: 'D1:1', b: 'D1:2', expect: { kind: 'value', value: SWITCH_LED_A, tolerance: 0.0002 }, symptom: false },
+    { id: 'v-base-link', label: 'Continuity TP2 to the transistor base (supply off)', phase: 'verification', mode: 'continuity', a: 'TP2:1', b: 'Q1:2', expect: { kind: 'connected' }, symptom: false },
+  ],
+  readingBudget: 12,
+  hints: {
+    receive: ['Read the assignment and the safety checklist before you touch the board.'],
+    inspect: ['Select the transistor and its base copper. A transistor only switches when its base receives drive current.'],
+    diagnose: ['Measure the base drive first. Then check whether the drive reaches the transistor pad, with the supply disconnected for continuity.'],
+    repair: ['A repair must match the kind of failure and the element it affects. Restoring the base copper is the repair for a broken base track.'],
+    verify: ['Repeat the readings that showed the symptom. Power the board again for voltage and current readings.'],
+  },
+  explanation: {
+    cause: 'Track T8 was open, a 0.4 mm gap cut at its midpoint. It carries base drive from the BASE test point to the transistor base. With the gap, no base current flowed, the transistor stayed off, and the LED had no return path.',
+    diagnosticPath: [
+      'The supply rail reads 5 V, so the source is healthy.',
+      'The base drive at TP2 reads 5 V. The base resistor R2 is dropping nothing, so no base current flows.',
+      'The LED anode reads 5 V with zero current. The LED is not switched on.',
+      'With the supply off, the continuity from TP2 to the transistor base is open. R2 reads 10 kΩ, so the resistor is good.',
+      'The fault is an open track in the base drive: track T8.',
+    ],
+    finalBehaviour: `After the repair, the base sits at about ${SWITCH_BASE_V.toFixed(2)} V, the transistor saturates, and the LED carries about ${(SWITCH_LED_A * 1000).toFixed(1)} mA.`,
+  },
+};
+
+export const MISSIONS: MissionDef[] = [LED_OPEN_TRACK_MISSION, LED_COPPER_SHORT_MISSION, LED_WRONG_VALUE_MISSION, LED_FAILED_LED_MISSION, LED_CRACKED_TRACK_MISSION, TRANSISTOR_OPEN_BASE_MISSION];
 
 export function missionById(id: string): MissionDef | undefined {
   return MISSIONS.find((mission) => mission.id === id);

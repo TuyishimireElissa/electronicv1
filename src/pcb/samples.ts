@@ -88,7 +88,61 @@ export function createDividerCard(): PcbBoard {
   };
 }
 
+/**
+ * Second board: a low-side NPN transistor switch that drives the LED. Its topology is different from the LED card:
+ * the LED current is set by the base drive through the transistor, not by a direct supply path.
+ *
+ * Analytic design values (fault-free, 25 °C, library NPN defaults β = 100, V_sat = 0.2 V, I_S = 1e-14 A, V_T = 25 mV):
+ * - Base drive: (5 V − V_BE) / 10 kΩ, with V_BE from the base-emitter diode equation. V_BE ≈ 0.613 V, I_B ≈ 0.439 mA.
+ * - LED path: 5 V = 330 Ω · I + (2 V + 15 Ω · I) + V_CE, with V_CE = 0.2 V · I / (β · I_B) in saturation.
+ *   So I ≈ 8.58 mA, V_CE ≈ 0.039 V, and the LED anode sits at about 2.17 V.
+ * Layout: 50 × 26 mm, two layers. The GND plane is on B.Cu and avoids every through-hole pad that is not ground.
+ */
+export function createTransistorCard(): PcbBoard {
+  const components: PcbComponent[] = [
+    supplyHeader('J1'),
+    { id: 'R1', refdes: 'R1', footprint: 'axial-400', value: '330 Ω', x: 14, y: 8, rotation: 0, part: { type: 'resistor', params: { resistance: 330, tolerance: 5 } } },
+    { id: 'D1', refdes: 'D1', footprint: 'led-5mm', value: 'Red LED', x: 30, y: 8, rotation: 0, part: { type: 'led', params: { vf: 2, rd: 15, temperature: 25 } } },
+    { id: 'R2', refdes: 'R2', footprint: 'axial-400', value: '10 kΩ', x: 14, y: 12, rotation: 0, part: { type: 'resistor', params: { resistance: 10000, tolerance: 5 } } },
+    { id: 'Q1', refdes: 'Q1', footprint: 'to-92', value: 'NPN switch', x: 40, y: 14, rotation: 0, part: { type: 'bjt-npn', params: { beta: 100, saturation: 0.2, earlyVoltage: 100, temperature: 25 } } },
+    { id: 'TP1', refdes: 'TP1', footprint: 'test-point', value: 'VCC', x: 6.92, y: 8, rotation: 0, part: null, netName: 'VCC' },
+    { id: 'TP2', refdes: 'TP2', footprint: 'test-point', value: 'BASE', x: 30, y: 12, rotation: 0, part: null, netName: 'BASE' },
+    { id: 'TP3', refdes: 'TP3', footprint: 'test-point', value: 'COLLECTOR', x: 42.54, y: 8, rotation: 0, part: null, netName: 'COLLECTOR' },
+  ];
+  const tracks: PcbTrack[] = [
+    track('T1', [3, 8], [6.92, 8]),
+    track('T2', [6.92, 8], [8.92, 8]),
+    track('T3', [8.92, 8], [8.92, 12]),
+    track('T4', [19.08, 8], [28.73, 8]),
+    track('T5', [31.27, 8], [42.54, 8]),
+    track('T6', [42.54, 8], [42.54, 14]),
+    track('T7', [19.08, 12], [30, 12]),
+    track('T8', [30, 12], [40, 12]),
+    track('T9', [40, 12], [40, 14]),
+    track('T10', [37.46, 14], [37.46, 22.5]),
+    track('T11', [3, 10.54], [3, 22]),
+  ];
+  const ground: PcbZone = { id: 'Z1', layer: 'B.Cu', netName: 'GND', points: [{ x: 1, y: 21.5 }, { x: 49, y: 21.5 }, { x: 49, y: 25 }, { x: 1, y: 25 }] };
+  return {
+    schemaVersion: PCB_SCHEMA_VERSION,
+    id: 'transistor-card',
+    name: 'Transistor switch card',
+    description: 'A 5 V supply drives a 10 kΩ base resistor into an NPN transistor. The transistor switches a 330 Ω series resistor and a red LED to GND. The base drive sets the LED current.',
+    width: 50,
+    height: 26,
+    thicknessMm: 1.6,
+    copperThicknessMm: 0.035,
+    components,
+    tracks,
+    vias: [via('V1', 37.46, 22.5), via('V2', 3, 22)],
+    zones: [ground],
+    silk: [{ id: 'S1', layer: 'F.SilkS', x: 2, y: 2.5, text: 'SWITCH CARD 1.0', size: 1.6 }],
+    faults: [],
+  };
+}
+
 export const SAMPLE_BOARDS: { id: string; create: () => PcbBoard }[] = [
   { id: 'led-card', create: createLedCard },
   { id: 'divider-card', create: createDividerCard },
+  { id: 'transistor-card', create: createTransistorCard },
 ];

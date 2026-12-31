@@ -4,6 +4,7 @@ import { faultStructureError } from './faults';
 import { readPcb, type PcbReading, type ReadOptions } from './measure';
 import { isValidPcbBoard, type PcbBoard } from './model';
 import { createLedCard } from './samples';
+import { elementOptions } from './inspect';
 import {
   MISSIONS, LED_OPEN_TRACK_MISSION as MISSION, buildMissionBoard, completeIfVerified, expectationMet, faultElementIds, latestByCheck, missionFaultElements,
   netLookup, newRun, recordReadingRun, scoreRun, submitDiagnosisRun, applyRepairRun, acknowledgeRun, setSupplyRun, verificationStatus, noteInspectionRun,
@@ -23,7 +24,7 @@ const faulty = (): PcbBoard => buildMissionBoard(MISSION, []);
 /** Measures one check on a board exactly as the meter does, with the supply state the check needs. */
 function measureCheck(board: PcbBoard, check: MissionCheck, supplyConnected = check.mode !== 'resistance' && check.mode !== 'continuity' && check.mode !== 'diode') {
   const solution = solvePcbBoard(board, { supplyConnected });
-  const options: ReadOptions = { enforceIsolation: true, supplyConnected };
+  const options: ReadOptions = { supplyConnected };
   const reading: PcbReading = readPcb(board, solution.compiled, solution.simulation, check.mode, check.a, check.b, options);
   return { reading, value: reading.value, open: reading.value === Infinity };
 }
@@ -54,10 +55,11 @@ describe('LED open-track mission: data', () => {
       const board = buildMissionBoard(mission, []);
       expect(faultStructureError(board, mission.fault)).toBeNull();
       expect(missionFaultElements(mission)).toContain(mission.correct.elementId);
-      const elements = new Set(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'V1', 'V2', 'Z1', 'J1:1', 'J1:2', 'R1:1', 'R1:2', 'D1:1', 'D1:2', 'TP1:1', 'TP2:1']);
+      // Each check must name elements that exist on this mission's own board, not on the LED card.
+      const elements = new Set(elementOptions(board).map((option) => option.id));
       for (const check of mission.checks) {
-        expect(elements.has(check.a)).toBe(true);
-        expect(elements.has(check.b)).toBe(true);
+        expect(elements.has(check.a), `${mission.id}: ${check.a}`).toBe(true);
+        expect(elements.has(check.b), `${mission.id}: ${check.b}`).toBe(true);
       }
     }
   });
@@ -132,27 +134,33 @@ describe('power isolation and supply', () => {
     expect(compileBoard(healthy()).circuit.components.some((component) => component.id === 'J1')).toBe(true);
   });
 
-  it('resistance, continuity and diode are refused while the supply is connected in mission mode', () => {
+  it('resistance, continuity and diode are refused while the supply is connected, on the bench and in a mission alike', () => {
     for (const mode of ['resistance', 'continuity', 'diode'] as const) {
       const solution = solvePcbBoard(healthy(), { supplyConnected: true });
-      const refused = readPcb(healthy(), solution.compiled, solution.simulation, mode, 'R1:1', 'R1:2', { enforceIsolation: true, supplyConnected: true });
+      const refused = readPcb(healthy(), solution.compiled, solution.simulation, mode, 'R1:1', 'R1:2', { supplyConnected: true });
       expect(Number.isNaN(refused.value), mode).toBe(true);
-      expect(refused.warning).toMatch(/disconnect the 5 V supply/i);
+      expect(refused.warning).toMatch(/Energised: disconnect the 5 V supply/i);
     }
   });
 
-  it('the bench (no enforcement) keeps its existing resistance reading with the supply connected', () => {
-    const solution = solvePcbBoard(healthy());
-    const reading = readPcb(healthy(), solution.compiled, solution.simulation, 'resistance', 'R1:1', 'R1:2');
+  it('a connected supply with no options still refuses passive modes: the default is the compiled, energised state', () => {
+    const solution = solvePcbBoard(healthy(), { supplyConnected: true });
+    const refused = readPcb(healthy(), solution.compiled, solution.simulation, 'resistance', 'R1:1', 'R1:2');
+    expect(Number.isNaN(refused.value)).toBe(true);
+  });
+
+  it('resistance on the isolated board reads the 330 Ω part', () => {
+    const solution = solvePcbBoard(healthy(), { supplyConnected: false });
+    const reading = readPcb(healthy(), solution.compiled, solution.simulation, 'resistance', 'R1:1', 'R1:2', { supplyConnected: false });
     expect(reading.value).toBeCloseTo(330, 0);
     expect(reading.warning).toBeUndefined();
   });
 
   it('voltage and current are allowed while the supply is connected, and read zero when it is disconnected', () => {
     const on = solvePcbBoard(healthy(), { supplyConnected: true });
-    expect(readPcb(healthy(), on.compiled, on.simulation, 'dcv', 'TP1:1', 'J1:2', { enforceIsolation: true, supplyConnected: true }).value).toBeCloseTo(5, 3);
+    expect(readPcb(healthy(), on.compiled, on.simulation, 'dcv', 'TP1:1', 'J1:2', { supplyConnected: true }).value).toBeCloseTo(5, 3);
     const off = solvePcbBoard(healthy(), { supplyConnected: false });
-    expect(readPcb(healthy(), off.compiled, off.simulation, 'dcv', 'TP1:1', 'J1:2', { enforceIsolation: true, supplyConnected: false }).value).toBeCloseTo(0, 3);
+    expect(readPcb(healthy(), off.compiled, off.simulation, 'dcv', 'TP1:1', 'J1:2', { supplyConnected: false }).value).toBeCloseTo(0, 3);
   });
 });
 
@@ -218,7 +226,7 @@ describe('run rules: stages, refusals and repairs', () => {
 
   it('a reading with no value is refused and counted, not recorded as a measurement', () => {
     const run = at('diagnose');
-    const result = recordReadingRun(MISSION, run, { mode: 'resistance', a: 'R1:1', b: 'R1:2', value: NaN, unit: 'Ω', open: false, warning: 'Power isolation: refused' }, netLookup(compileBoard(faulty()).connectivity), NOW);
+    const result = recordReadingRun(MISSION, run, { mode: 'resistance', a: 'R1:1', b: 'R1:2', value: NaN, unit: 'Ω', open: false, warning: 'Energised: refused' }, netLookup(compileBoard(faulty()).connectivity), NOW);
     expect(result.ok).toBe(false);
     expect(result.run.refusals).toBe(run.refusals + 1);
     expect(result.run.readings).toHaveLength(run.readings.length);
