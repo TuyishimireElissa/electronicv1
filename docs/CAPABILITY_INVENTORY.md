@@ -4,7 +4,7 @@ Generated from `src/lab/capabilityInventory.ts` by `scripts/generate-capability-
 
 Status meanings: **functional** = interaction works and a test file covers it; **modelled** = a tested solver, behavioural, or analytic model, not a physical equivalent; **partial** = some of the item works, the limitation says what is missing; **planned** = not implemented, no test claims.
 
-Totals: 41 items · functional 8 · modelled 16 · partial 7 · planned 10. **No item is marked validated** against hardware, datasheets, or physical instruments.
+Totals: 41 items · functional 8 · modelled 16 · partial 8 · planned 9. **No item is marked validated** against hardware, datasheets, or physical instruments.
 
 ## A. Electronics fundamentals
 
@@ -51,7 +51,7 @@ Totals: 41 items · functional 8 · modelled 16 · partial 7 · planned 10. **No
 | `microscope-inspection` | Microscope inspection of joints and markings | modelled | intermediate | yes | yes | yes | `src/lab/microscope.test.ts`<br>`tests/browser/microscope.spec.ts` | Not calibrated magnification. Evidence is scripted per fault, not optical simulation. |
 | `rework-iron-desolder-hot-air` | Soldering iron, desoldering pump, hot-air rework | modelled | intermediate | yes | yes | yes | `src/lab/rework.test.ts`<br>`src/lab/thermal.test.ts`<br>`tests/browser/rework.spec.ts`<br>`tests/browser/thermal-rework.spec.ts` | Joint state is a scripted fault and repair state, not a thermal solve of solder or flux. |
 | `screwdrivers-tweezers` | Screwdriver sets and precision tweezers that match screws and parts | modelled | beginner | yes | yes | yes | `src/game/mouseRepair.test.ts`<br>`tests/browser/mouse-repair.spec.ts` | Bench-scoped interaction. No general 3D rigid-body handling of tools yet. |
-| `esd-mat-storage-cabinet` | ESD bench, storage, and tool cabinet | planned | beginner | yes | no | no | — | Not implemented as a unified scene. |
+| `esd-mat-storage-cabinet` | ESD bench, storage, and tool cabinet | partial | beginner | yes | yes | yes | `src/lab/toolCabinet.test.ts`<br>`tests/browser/workshop-cabinet.spec.ts` | A two-dimensional cabinet scene. 15 tools open existing working views. Four are planned and cannot be opened: the ESD mat and wrist strap (guidance only, no strap or grounding model), PCB inspection, helping hands, and BGA rework. The mat is not an ESD model. |
 
 ## E. Networking and cabling
 

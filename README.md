@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.8.0)
+## Portable Windows release (version 1.9.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.8.0-windows.zip
-release/Electronics-Master-Lab-1.8.0-windows/
+release/Electronics-Master-Lab-1.9.0-windows.zip
+release/Electronics-Master-Lab-1.9.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -47,7 +47,7 @@ release/Electronics-Master-Lab-1.8.0-windows/
 
 To start the lab, extract the **complete ZIP folder** to a writable location, then double-click `START-WINDOWS.cmd`. The default browser opens `index.html`. If the launcher does not open, open `index.html` directly from that folder. The PowerShell alternative is `.\START-WINDOWS.ps1` when PowerShell script execution is permitted. No local web server is required.
 
-The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.8.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
+The HTML embeds the production JavaScript and CSS and uses relative/no external runtime assets. `version.json` and the Settings page report app version `1.9.0`; the backup schema is version `1`. The package is a portable browser application, not a native Windows executable or installer.
 
 ### Download a CI-built release
 
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.8.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.8.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.9.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.9.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.8.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.9.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,14 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.9.0
+
+- **ESD bench and tool cabinet.** The Virtual lab has a new **ESD bench & cabinet** tab (`src/lab/WorkshopCabinet.tsx`). It is a two-dimensional scene with a static-dissipative mat and a cabinet of 19 tools in five drawers, with each tool's limits stated. The registry is `src/lab/toolCabinet.ts`.
+- **15 tools open working views.** Instruments open on the instrument rack. Lab tools open their Virtual lab tab (breadboard, rework, thermal, microscope, catalogue).
+- **4 tools are planned and cannot be opened:** ESD mat and wrist strap (guidance only), PCB inspection view, helping hands and flux, and BGA rework. The mat is guidance text, not an ESD model. The mission ESD interlock is unchanged.
+- The capability inventory item `esd-mat-storage-cabinet` moved from planned to **partial**. The inventory now holds 41 items: functional 8, modelled 16, partial 8, planned 9. None is validated.
+- Not in this release: the PCB model with fault injection, the low-voltage repair mission on that model, and board AC or transient support.
 
 ## Release notes — 1.8.0
 
@@ -267,7 +275,14 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.8.0** (instrument bench routing):
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.9.0** (ESD bench and tool cabinet):
+
+- `npx vitest run` (unit suite): **51 test files, 477 tests passed**, including the tool cabinet registry (5 tests) and the capability inventory evidence rules.
+- `npm run typecheck`: **passed**. `npm run build`: **passed**.
+- Playwright, serial, against the dev server with a local Chromium: **72 of 72 passed**, including `tests/browser/workshop-cabinet.spec.ts` (tab opens, available tools hand off to their target, planned tool cannot be opened) and the offline `file://` spec against the packaged 1.9.0 HTML.
+- `npm run release:windows`: built `release/Electronics-Master-Lab-1.9.0-windows.zip` (331,348 bytes; SHA-256 `2842e20ff3e01a785328cd6e5866fd3cec38153c95479e0635a5bd103263bd0c`); `unzip -t` is clean. Not executed on physical Windows.
+
+Earlier 1.8.0 verification:
 
 - `npx vitest run` (unit suite): **50 test files, 472 tests passed**, including the instrument bench registry (4 tests), the board LCR and probe mapping (analytic 1 kΩ at 0°), and the capability inventory evidence rules (10 tests).
 - `npm run typecheck`: **passed**. `npm run build`: **passed**.

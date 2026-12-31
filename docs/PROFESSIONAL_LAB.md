@@ -204,6 +204,10 @@ These keys are independent of existing project files and the full-lab backup for
 
 Browser storage is local to the browser profile and can depend on the browser and file location. Export a versioned full-lab backup before moving the package, clearing site data, or upgrading.
 
+## ESD bench and tool cabinet (1.9.0)
+
+The **ESD bench & cabinet** tab is a two-dimensional scene that lists the workshop tools. Selecting a tool shows its summary and limits. Available tools open their working view. Planned tools are shown but cannot be opened: ESD mat and wrist strap (guidance only), PCB inspection view, helping hands and flux, and BGA rework. The mat is guidance text, not an ESD model. The mission ESD interlock is unchanged. See `src/lab/toolCabinet.ts` and the roadmap section for 1.9.0.
+
 ## Physical skills still requiring real equipment
 
 This application does not qualify or replace hands-on training for:

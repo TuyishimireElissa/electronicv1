@@ -150,4 +150,16 @@ The master inventory is `src/lab/capabilityInventory.ts`, generated into `docs/C
 
 Step 1 is done in 1.8.0: the bench power supply, LCR meter and thermal camera read the board; the function generator, logic analyzer, frequency counter, component tester and Bode plot are labelled studio-only with reasons (`src/lab/instrumentBench.ts`).
 
-Next, in order: (a) build the ESD bench and tool cabinet as one scene; (b) add a PCB model with real tracks and a fault-injection layer shared by the solver; (c) build the low-voltage repair mission on that model; (d) add board AC or transient support only if the board gains timed parts.
+Step (a) is done in 1.9.0 (see the next section). Next, in order: (b) add a PCB model with real tracks and a fault-injection layer shared by the solver; (c) build the low-voltage repair mission on that model; (d) add board AC or transient support only if the board gains timed parts.
+
+## ESD bench and tool cabinet (1.9.0)
+
+The Virtual lab has a new **ESD bench & cabinet** tab (`src/lab/WorkshopCabinet.tsx`, styles in `src/lab/workshopCabinet.css`). It is a two-dimensional bench scene: a static-dissipative mat with a selected-tool panel, and a cabinet of 19 tools in five drawers (measure, build and probe, inspect, rework, storage and safety). The registry is `src/lab/toolCabinet.ts`.
+
+- **15 available tools** open an existing working view. Instruments open on the instrument rack (`instrumentBench` tab ids). Lab tools open their Virtual lab tab (`bench`, `rework`, `thermal`, `microscope`, `catalogue`). The registry test checks that every target resolves.
+- **4 planned tools** are listed with their limits and have **no open action**: ESD mat and wrist strap (guidance only), PCB inspection view (no PCB model yet), helping hands and flux, and BGA rework (needs a package and thermal model first).
+- The ESD mat is guidance text. It is not an ESD model, and it does not replace the mission ESD interlock. That interlock is a separate behavioural catalogue item, `ESD mat and wrist strap`, in `docs/PROFESSIONAL_LAB_COVERAGE.md`.
+- Tests: `src/lab/toolCabinet.test.ts` (5 unit tests: unique ids and groups, priority tools available, targets resolve, planned tools have no target, limits stated) and `tests/browser/workshop-cabinet.spec.ts` (tab opens, instrument hand-off, lab hand-off, planned tool disabled).
+- The inventory item `esd-mat-storage-cabinet` moved from planned to **partial** in `src/lab/capabilityInventory.ts`.
+
+Next in the roadmap order: (b) the PCB model with real tracks and a fault-injection layer shared by the solver, then (c) the low-voltage repair mission built on it, then (d) board AC or transient support only if timed parts are added.
