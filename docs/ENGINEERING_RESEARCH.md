@@ -67,7 +67,7 @@ Facts are labelled **Verified** (read from a registry, a licence file, an offici
 | --- | --- | --- |
 | three.js 0.188.0 is MIT | npm registry (`npm view three`) and GitHub licence API `mrdoob/three.js`, 2026-12-30 | Verified |
 | React Three Fiber 9.8.2 is MIT, peer `react >=19 <19.4` | npm registry and GitHub licence API `pmndrs/react-three-fiber`, 2026-12-30 | Verified |
-| Babylon.js 9.40.0 is Apache-2.0 | npm registry and GitHub licence API `BabylonJS/Babylon.js`, 2026-12-30 | Verified |
+| Babylon.js 9.40.0 is Apache-2.0 | npm registry and GitHub licence API `BabylonJS/Babylon.js` (`license.md`), 2026-12-30 | Verified (text read) |
 | Rapier 0.21.0 is Apache-2.0 | npm registry `@dimforge/rapier3d-compat` and GitHub `dimforge/rapier.js`, 2026-12-30 | Verified |
 | ngspice licence is "Modified BSD" (per-file exceptions apply) | ngspice COPYING, GitHub `ngspice/ngspice`, 2026-12-30 | Verified |
 | Renode is MIT | Renode LICENSE, GitHub `renode/renode`, 2026-12-30 | Verified |
@@ -83,7 +83,7 @@ Facts are labelled **Verified** (read from a registry, a licence file, an offici
 | Item | Source and access | Status |
 | --- | --- | --- |
 | RS 565-1:2011, Electrical wiring of premises, Part 1: Low-voltage installations | Rwanda Standards Board compulsory standards booklet: `https://www.rsb.gov.rw/fileadmin/user_upload/footer_files/Compulsory-mandatory_stds_booklet.pdf` (search excerpt, 2026-12-30) | Secondary (official listing, excerpt) |
-| The RSB web store lists "RS 116-1: 2011 Electrical wiring of premises, Part 1" with a matching description | RSB store `https://portal.rsb.gov.rw/webstore_view.php?i=NDY0MzhGQmtOd1ozQTNw` (search excerpt, 2026-12-30) | **Conflict** on the number (RS 565-1 vs RS 116-1). Action: confirm with RSB before citing a number. |
+| The RSB web store lists "RS 116-1: 2011 Electrical wiring of premises, Part 1" with a matching description | RSB store `https://portal.rsb.gov.rw/webstore_view.php?i=NDY0MzhGQmtOd1ozQTNw` (search excerpt, 2026-12-30) | **Conflict** on the number (RS 565-1 vs RS 116-1), re-checked 2026-12-30: an RSB newsletter copy also names RS 565:2011. **Unresolved.** Needs written confirmation from RSB (not reachable from this sandbox). Do not cite either number as current. |
 | RS 474-1:2011, power installations above 1 kV, common rules | Copy of RURA regulation text (Scribd, 2026-12-30) | Secondary |
 | RURA Regulation 002/EL/ENERGY/RURA/2012, Electrical Installations Regulations (permit classes; installations must comply with the RS standards named) | Scribd copy `https://www.scribd.com/document/497631103/Electrical-Installations-Regulations` (2026-12-30) | Secondary; primary RURA copy not located |
 | Compulsory IEC items listed in the RSB booklet (IEC 60364 series, IEC 60269-1 fuses, IEC 61643-11 surge devices, IEC 60227 cables, IEC 60884 plugs) | RSB booklet excerpt (2026-12-30) | Secondary (listing only; standards not read) |

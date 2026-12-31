@@ -7,10 +7,10 @@ Status as of cycle 2 on branch `arena/a6221a08-electronicv1`. "Done" means imple
 | Phase | Goal | Status | Evidence |
 | --- | --- | --- | --- |
 | 0. Protect and baseline | Recovery bundle, baseline checks, branch verified | **Done** | Bundle `/home/user/recovery-2.0/electronicv1-73e7262.bundle` (verified, exit 0); typecheck 0; Vitest 707 at the baseline |
-| 1. Technology evidence | Registry, licence and browser checks; proofs of concept | **Done** (for the listed candidates) | `docs/MASTER_TECHNOLOGY_REGISTER.md`; `docs/architecture/proofs/three-bundle-poc/README.md` |
+| 1. Technology evidence | Registry, licence and browser checks; proofs of concept | **Partial** (the register covers about six columns per entry, not the full 24 fields; sections A–M are incomplete; Babylon.js and ammo.js licence reads open; `@google/model-viewer` and Vite/Vitest versions unverified) | `docs/MASTER_TECHNOLOGY_REGISTER.md`; `docs/architecture/proofs/three-bundle-poc/README.md` |
 | 2. Architecture decisions | ADRs 0001–0006 | **Done** | `docs/architecture/decisions/` |
 | 3. First integration: 3D PCB bench preview | Board model drawn in 3D; pick sets a probe through the store; keyboard alternative | **Done (preview)** | `src/pcb3d/`; 14 unit tests; 4 browser tests |
-| 4. Physical multimeter and leads | Multimeter knob and leads as objects; mode changes the operation; leads move with the probe | **Planned** | — |
+| 4. Physical multimeter and leads | Multimeter knob and leads as objects; mode changes the operation; leads move with the probe | **Partial** (3D meter body, dial, terminals and leads to pad anchors; the dial and 3D buttons set the same mode as the 2D selector; browser test passes). Not done: turning the knob by hand, dragging probes, lead physics | `src/pcb3d/multimeter.ts`, `src/pcb3d/PcbBench3D.tsx`, `tests/browser/pcb-bench3d.spec.ts` (3D multimeter, 1 test) |
 | 5. Bench supply | Voltage, current limit, output enable, changes to the electrical state | **Planned** | — |
 | 6. Board holder and two-sided inspection | Holder slot, flip, component identity shared with the model | **Planned** | — |
 | 7. Repair tools | Soldering station, hot-air, inspection tools as objects with real effects | **Planned** (no soldering physics claimed) | — |

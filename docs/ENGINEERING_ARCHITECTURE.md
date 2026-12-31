@@ -12,7 +12,7 @@ Status: current state and target layers, cycle 2 (branch `arena/a6221a08-electro
 | Solver | Custom modified nodal solver in TypeScript | `src/sim/`, `src/pcb/`; analytic unit tests |
 | 3D | three.js 0.188.0 (MIT), used by the PCB 3D bench preview | `src/pcb3d/`; browser and unit tests |
 | Persistence | localStorage with versioned keys and a full-lab backup | `src/state/backup.ts`; backup browser spec |
-| Tests | Vitest 3.2.7 (unit), Playwright 1.66.1 (browser) | 62 files / 721 tests; 90 of 90 browser tests |
+| Tests | Vitest 3.2.7 (unit), Playwright 1.66.1 (browser) | 63 files / 725 tests; 91 of 91 browser tests (run on the 3D multimeter tree, 1544de2 plus docs) |
 
 ## Layers
 
@@ -49,12 +49,13 @@ Status: current state and target layers, cycle 2 (branch `arena/a6221a08-electro
 
 - **Exists:** board multimeter (`src/pcb/measure.ts`, `readPcb`, `readContinuity`) with DC volts, resistance, continuity, diode and DC current. Refusals when the board is energised or a capacitor is charged.
 - **Exists (earlier cycle):** breadboard and studio instruments.
-- **Planned:** multimeter knob and leads as physical objects; bench supply with voltage and current limit; oscilloscope and others on the PCB board.
+- **Partial:** multimeter body, dial, terminals and leads are 3D objects in the bench (`src/pcb3d/`); the dial shows the real mode set and the leads run to pad anchors. Not done: turning the knob by hand, dragging probes.
+- **Planned:** bench supply with voltage and current limit; oscilloscope and others on the PCB board.
 
 ### Layer 7: Learning and missions (exists)
 
 - PCB repair missions (`src/pcb/missions.ts`), scoring weights, hints by learning mode, recorded readings (`src/pcb/missionStore.ts`).
-- Curriculum modules and guided workflow: partial (academy and lessons exist; no new workflow in cycle 2).
+- Learning content: the user's existing engineering book is the source. The simulator may hold optional lightweight book references (chapter or topic, linked equipment, practical activity). Curriculum authoring, textbook creation, quizzes, AI tutoring, independent grading and new educational CMS are **OUT OF SCOPE**.
 
 ### Layer 8: Persistence (exists)
 

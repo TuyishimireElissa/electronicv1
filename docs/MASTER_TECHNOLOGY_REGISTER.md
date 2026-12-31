@@ -49,7 +49,7 @@ Living record of every technology evaluated for Electronics Master Lab. Updated 
 | `@types/three` | 0.188.0 (exact pin) | MIT (V-reg) | V-reg | **ADOPT NOW** (dev only) | Type declarations. Brings transitive dev packages (`fflate`, `meshoptimizer`, `@dimforge/rapier3d-compat`, `@tweenjs/tween.js`, `@types/webxr`, `@types/stats.js`). None of them reaches the bundle; recorded in §10 of the asset register. |
 | React Three Fiber | 9.8.2 | MIT | V-reg, V-gh | **EVALUATED BUT REJECTED** (for now) | Peer range `react >=19 <19.4` (installed React 19.3.1 satisfies it, but the range is narrow). In the proof of concept the R3F build measured **321 kB gzip** against **201 kB gzip** for React plus three used directly (about 120 kB more). The bench needs a small imperative wrapper, not a reconciler. Revisit when the scene has many declarative objects. |
 | `@react-three/drei` | 10.7.9 | MIT | V-reg | **EVALUATED BUT REJECTED** | Depends on R3F. Not needed. |
-| Babylon.js | 9.40.0 (`@babylonjs/core`) | Apache-2.0 | V-reg, V-gh | **EVALUATED BUT REJECTED** | A second complete engine next to three would duplicate scene, loader and material systems. Not measured in a proof of concept. Reconsider only if three cannot meet a required feature (for example a required PBR material path). |
+| Babylon.js | 9.40.0 (`@babylonjs/core`) | Apache-2.0 (`license.md` read, `BabylonJS/Babylon.js`) | V-reg, V-gh (text read) | **EVALUATED BUT REJECTED** | A second complete engine next to three would duplicate scene, loader and material systems. Not measured in a proof of concept. Reconsider only if three cannot meet a required feature (for example a required PBR material path). |
 | PlayCanvas engine | 2.25.0 | MIT | V-reg, V-gh | **EVALUATED BUT REJECTED** | Strong editor workflow, but the project would have to adopt its editor-centred asset pipeline. Not measured. |
 | Godot (web export) | MIT (V-gh) | MIT | V-gh | **EVALUATED BUT REJECTED** | The web export is a separate large WebAssembly runtime. It does not fit a single offline HTML file without a large asset set. Not measured. |
 | Unity WebGL, Unreal Engine | Not checked | proprietary / source-available | NV | **EVALUATED BUT REJECTED** | Runtime and licence terms do not fit an open, redistributable offline web app. Not verified in detail. |
@@ -69,7 +69,7 @@ Living record of every technology evaluated for Electronics Master Lab. Updated 
 | Technology | Licence | Verification | Decision | Reason |
 | --- | --- | --- | --- | --- |
 | glTF 2.0 / GLB | Khronos spec | NV (spec not re-read) | **FUTURE INTEGRATION** | The loader is in three. **Loading a `.glb` by relative URL fails from `file://`** (V-run, see ADR 0002). Models must be embedded in the build or generated in code. |
-| Blender | Not verified in this cycle (the repository licence file could not be read through the GitHub API; believed to be the GPL family, to be confirmed at blender.org) | NV | **FUTURE INTEGRATION** as an authoring tool only | Use to author equipment models offline. Do not bundle Blender code. Confirm the licence at blender.org before any use of its output in a distribution. |
+| Blender | GPL (`blender/blender` `COPYING` read through the GitHub API, 2026-12-30: the file points to `doc/license/GPL-license.txt`; the root `LICENSE` returns 404) | V-gh (COPYING read) | **FUTURE INTEGRATION** as an authoring tool only | Use to author equipment models offline. Do not bundle Blender code. Confirm the licence at blender.org before any use of its output in a distribution. |
 | FreeCAD | LGPL-2.1 | V-gh | **FUTURE INTEGRATION** (tool only) | Parametric CAD for dimensioned equipment bodies. Use as an external tool. |
 | OpenSCAD | GPL family, with a CGAL exception (COPYING read in part) | V-gh (partial) | **FUTURE INTEGRATION** (tool only) | Scripted geometry from dimensions. Good for simple repeatable parts. |
 | KiCad 3D models (`.wrl`, STEP) | Libraries CC-BY-SA 4.0 (KiCad licence page, fetched in cycle 1) | V-web (earlier cycle) | **FUTURE INTEGRATION**, with licence check per model | Attribution and share-alike rules apply. Do not copy files into the repository without a per-file licence record. |
@@ -77,7 +77,7 @@ Living record of every technology evaluated for Electronics Master Lab. Updated 
 | STL, OBJ | Formats | NV | **FUTURE INTEGRATION** | Loaders exist in three. Not used. |
 | Draco | Apache-2.0 | V-gh | **FUTURE INTEGRATION** | Mesh compression. Adds a decoder. Apply when a model set exists. |
 | meshoptimizer (`meshoptimizer` npm, library) | MIT | V-reg, V-gh | **FUTURE INTEGRATION** | Mesh and texture compression tool; the npm package is also a transitive dev dependency of `@types/three`. |
-| KTX2 / Basis Universal | Basis Universal Apache-2.0 (V-gh); KTX-Software licence file exists, SPDX not read | V-gh (partial) | **FUTURE INTEGRATION** | Texture compression for GPU memory savings. Only once textures exist. |
+| KTX2 / Basis Universal | Basis Universal Apache-2.0 (V-gh); KTX-Software `LICENSE.md` read: Apache-2.0 for its own files, many other licences in `LICENSES/*.txt` (not read), one non-open-source Ericsson file (`external/etcdec`) that can be excluded at build | V-gh (partial; `LICENSES/` not read) | **FUTURE INTEGRATION** | Texture compression for GPU memory savings. Only once textures exist. |
 | HDRI environments (Poly Haven etc.) | Licence per asset | NV | **FUTURE INTEGRATION** | Each asset needs a recorded licence. None is bundled. |
 | Procedural modelling | Technique | n/a | **ADOPT NOW** (in code) | The bench builds boxes, cylinders and planes from the board model. |
 
@@ -111,7 +111,7 @@ Living record of every technology evaluated for Electronics Master Lab. Updated 
 
 | Instrument | Status in the app | Decision |
 | --- | --- | --- |
-| Digital multimeter (DC V, resistance, continuity, diode, DC current) | Board readings from the solver, with power-state refusals (`src/pcb/measure.ts`) | **ADOPT NOW** (partial: no selector knob, no leads as 3D objects yet) |
+| Digital multimeter (DC V, resistance, continuity, diode, DC current) | Board readings from the solver, with power-state refusals (`src/pcb/measure.ts`) | **ADOPT NOW** (partial: 3D meter with dial positions and leads to pads; no hand-turned knob or dragged probes) |
 | Bench power supply | Board supply connect and disconnect; no voltage or current limit control yet | **FUTURE INTEGRATION** |
 | Oscilloscope, LCR, thermal camera, logic analyser, frequency counter | Existing studio instruments; not supported on the PCB board | **FUTURE INTEGRATION** (board integration) |
 | Electronic load, clamps, component testers, insulation testers, power analysers | Not implemented | **FUTURE INTEGRATION**. Insulation testing and mains measurement are virtual only (see ADR 0006). |
@@ -169,7 +169,7 @@ Operating principles of these instruments (ranges, loading, accuracy, calibratio
 | Rapier (physics) | Apache-2.0 (V-reg `@dimforge/rapier3d-compat` 0.21.0, V-gh) | V-reg, V-gh | **FUTURE INTEGRATION** | Candidate for rigid-body mechanics (drawers, levers) only when a lesson needs contact dynamics. Adopting it now would be physics for appearance; see ADR 0003. |
 | Jolt Physics (`jolt-physics` 1.1.2) | MIT (V-reg, V-gh) | V-reg, V-gh | **FUTURE INTEGRATION** (alternative to Rapier) | Evaluate only if Rapier fails a measured requirement. |
 | cannon-es 0.20.0 | MIT (V-reg) | V-reg | **EVALUATED BUT REJECTED** | Overlaps with Rapier; no need for two physics engines. |
-| Ammo.js 0.0.10 | zlib-style licence (V-gh, text read) | V-reg, V-gh | **EVALUATED BUT REJECTED** | Older Bullet port with a sparse package record. |
+| Ammo.js 0.0.10 | zlib licence (full LICENSE text read, `kripken/ammo.js`, 2026-12-30) | V-gh (full text) | V-reg, V-gh | **EVALUATED BUT REJECTED** | Older Bullet port with a sparse package record. |
 | Motion planning, kinematics, digital twins | Technique | NV | **NOT RELEVANT** now | Later robotics content. |
 
 ## 12. Networking, communication, audio, accessibility (categories N, P)
@@ -200,20 +200,23 @@ Operating principles of these instruments (ranges, loading, accuracy, calibratio
 | Single-file offline release | project code (`scripts/package-windows.mjs`) | V-run (release build and offline spec) | **ADOPT NOW** (existing) | Inlines JavaScript and CSS. Any external file URL fails, so all assets must be inside the build. See ADR 0002. |
 | Cloud sync | — | — | **NOT RELEVANT** now | The brief requires offline operation. |
 
-## 15. AI and learning (category S)
+## 15. AI and learning (category S, scope-limited)
+
+Scope correction: the user's existing engineering book is the learning-content source. This category covers only existing mission scoring and basic operational guidance, plus optional lightweight book references. Curriculum authoring, textbook creation, quizzes, AI tutoring, independent grading, AI-generated lessons, LMS or xAPI integration, and a new educational CMS are **OUT OF SCOPE**.
 
 | Technology | Verification | Decision | Reason |
 | --- | --- | --- | --- |
-| Rule-based hints and assessment scoring | V-run (existing mission scoring tests) | **ADOPT NOW** (existing) | Deterministic and testable. |
-| Knowledge graphs, adaptive learning, learning analytics | NV | **FUTURE INTEGRATION** | Needs learner data design first. |
-| Local AI inference, LLM explanations | NV | **NOT RELEVANT** for measurement | AI must not produce readings or override the solver. Any future explanation must read the solver state, not replace it. |
-| Learning standards interoperability (e.g. LTI, xAPI) | NV | **FUTURE INTEGRATION** | Only if a course platform needs it. |
+| Rule-based mission scoring and basic operational guidance | V-run (existing mission scoring tests) | **ADOPT NOW** (existing) | Deterministic and testable. Covers only the existing missions. |
+| Optional book references (chapter or topic links from equipment) | NV | **PROTOTYPE AND VALIDATE** | Lightweight metadata only; no content copied from the book. |
+| Knowledge graphs, adaptive learning, learning analytics | NV | **NOT RELEVANT** (out of scope) | Would be a learning platform; not part of the laboratory. |
+| Local AI inference, LLM explanations, AI tutoring | NV | **NOT RELEVANT** (out of scope; for measurement and content) | AI must not produce readings or override the solver. |
+| Learning standards interoperability (LTI, xAPI) | NV | **NOT RELEVANT** (out of scope) | Requires a course platform, which is not part of this project. |
 
 ## 16. Testing, optimisation and quality (category T)
 
 | Technology | Version (verified) | Licence | Verification | Decision |
 | --- | --- | --- | --- | --- |
-| Vitest | 3.2.7 installed (`^3.2.4`) | MIT | V-run | **ADOPT NOW** (existing). Full run: 62 files, 721 tests. |
+| Vitest | 3.2.7 installed (`^3.2.4`) | MIT | V-run | **ADOPT NOW** (existing). Full run on the 3D multimeter tree: 63 files, 725 tests. |
 | Playwright | 1.66.1 installed (`^1.66.1`) | Apache-2.0 | V-run | **ADOPT NOW** (existing). Full run: 90 of 90 browser tests. |
 | jsdom | 26.x (`^26.1.0`) | MIT | NV (not re-read) | **ADOPT NOW** (existing, unit tests). |
 | Testing Library (React) | 16.x | MIT | NV | **ADOPT NOW** (existing). |

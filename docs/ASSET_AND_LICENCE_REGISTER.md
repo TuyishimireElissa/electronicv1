@@ -49,10 +49,10 @@ Note on the three.js example module used: `three/examples/jsm/controls/OrbitCont
 | NREL SAM | reference | BSD-3-Clause (cycle 2) | reference only |
 | Rapier | future candidate | Apache-2.0 (cycle 2) | not adopted |
 | Dexie.js | evaluated | Apache-2.0 (cycle 2) | not adopted |
-| Babylon.js, PlayCanvas, cannon-es, Ammo.js, Jolt, R3F, drei, model-viewer | evaluated | Apache-2.0, MIT, MIT, zlib-style, MIT, MIT, MIT, Apache-2.0 (cycle 2) | not adopted |
+| Babylon.js, PlayCanvas, cannon-es, Ammo.js, Jolt, R3F, drei, model-viewer | evaluated | Apache-2.0, MIT, MIT, zlib (full text read, cycle 2), MIT, MIT, MIT, Apache-2.0 (cycle 2) | not adopted |
 | Wokwi elements | UX reference | MIT (cycle 2) | not adopted |
-| Blender, FreeCAD, OpenSCAD | authoring tools | Blender not verified; FreeCAD LGPL-2.1; OpenSCAD GPL family (cycle 2) | external tools only |
-| Draco, meshoptimizer, Basis Universal, KTX-Software | future asset compression | Apache-2.0, MIT, Apache-2.0; KTX licence file exists, SPDX not read (cycle 2) | not adopted |
+| Blender, FreeCAD, OpenSCAD | authoring tools | Blender GPL (COPYING read, 2026-12-30); FreeCAD LGPL-2.1; OpenSCAD GPL with CGAL exception (COPYING read) | external tools only |
+| Draco, meshoptimizer, Basis Universal, KTX-Software | future asset compression | Apache-2.0, MIT, Apache-2.0; KTX-Software `LICENSE.md` read (Apache-2.0 for own files; mixed licences in `LICENSES/`, not read) | not adopted |
 | Emscripten, PlatformIO, Zephyr, FreeRTOS, OpenOCD | future firmware tools | MIT/UIUC, Apache-2.0, Apache-2.0, MIT, GPL-2.0-or-later (cycle 2) | not adopted |
 | Xyce, Qucs-S, CircuitJS1, LTspice | evaluated | GPL-3.0, GPL-2.0, GPL-2.0, proprietary (cycle 1–2) | not adopted |
 | ROS 2 (rclcpp), Gazebo, Webots | evaluated | Apache-2.0 (cycle 2) | not relevant now |
