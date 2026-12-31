@@ -149,3 +149,51 @@ The workspace shows "Practice tools paused" in place of the fault panel, with a 
 - `src/state/backup.test.ts`: export, restore, an older backup without the section, a damaged section, and the recovery snapshot.
 - `src/lab/toolCabinet.test.ts`: the cabinet's PCB inspection tool points at the PCB tab.
 - `tests/browser/pcb-mission.spec.ts`: a full mission from receipt to verified repair, with a reload during the repair stage, a refused resistance reading, wrong and right diagnoses and repairs, the completion report, and the bench board returned on leaving. Also the independent-practice and assessment modes, and a narrow-window layout check.
+
+## 1.12.0 update: five LED-card scenarios and simulated continuity
+
+The mission engine is now used by five scenarios on the same LED card. Each scenario is one hidden fault from the fault engine, so the fault is applied to the same design by the same solver. The LED card design is not edited. The repaired board equals the design with the fault removed (tested for every scenario).
+
+| Scenario (`MissionDef.id`) | Hidden fault (kind, element) | Symptom | Discriminating reading | Correct repair |
+|---|---|---|---|---|
+| `led-open-track` (1.11.0) | open track T3 between R1 and the LED anode | LED dark, anode at 0 V | Continuity TP2 to anode is open; anode reads 0 V | Bridge T3 |
+| `led-copper-short` | copper short, TP2 pad 1 to GND pin J1:2, modelled as 1 Ω | LED dark, node near 0 V, R1 about 15 mA | Continuity TP2 to GND beeps at about 1 Ω | Cut the copper short |
+| `led-wrong-value` | R1 fitted as 1 kΩ (designed 330 Ω) | LED dim, node about 2.04 V, R1 about 3 mA | R1 reads 1000 Ω with the supply off | Replace with the designed value |
+| `led-failed-led` | D1 damaged, open | LED dark, anode at 5 V (not 0 V as in the open track) | Diode test across D1 reads OL | Replace the damaged part |
+| `led-cracked-track` | return track T5 cracked, modelled as 60 Ω | LED weak, node about 2.56 V, LED cathode about 0.44 V above GND | Resistance D1 pad 2 to via V1 is 60 Ω, not open, and does not beep | Bridge the crack |
+
+Analytical values (checked by `src/pcb/scenarios.test.ts` against the solver):
+
+- Copper short: I = 5 V / (330 Ω + 1 Ω) = 15.106 mA. Node = 1 Ω × I = 0.0151 V.
+- Wrong value: I = 3 V / (1000 Ω + 15 Ω) = 2.956 mA. Node = 2 V + 15 Ω × I = 2.044 V.
+- Cracked track: I = 3 V / (330 Ω + 60 Ω + 15 Ω) = 7.407 mA. Node = 2 V + (15 + 60) Ω × I = 2.556 V. Cathode = 60 Ω × I = 0.444 V.
+- Healthy LED card: I = 8.696 mA, node 2.130 V (unchanged from 1.11.0).
+
+### Changes to the engine
+
+1. **Continuity is a simulated measurement.** Probes on one copper net read 0 Ω. Otherwise the solver measures the resistance between the two nets on the **unpowered** board (`readContinuity` in `src/pcb/measure.ts`). A reading at or below `CONTINUITY_BEEP_OHMS` (30 Ω, a labelled model assumption) beeps. Above it, the meter reports the resistance and "no beep". An open circuit reads open. Before this change, continuity used copper connectivity only, so a 1 Ω short read as open. Behaviour change: on the divider card, TP1 to TP2 now reads 1000 Ω with no beep, not open. The existing solver test was updated to match.
+2. **Open diode test reads OL.** When no forward conduction exists at the 1 mA test current, the reader reports OL, not a solver error. The studio meter is unchanged.
+3. **Part faults accept any pad of the part.** `faultElementIds(fault, board)` returns the part's pads for a component fault. Diagnosis and repair accept either pad of a damaged LED or of R1. The diagnosis list in the panel offers pads, tracks and vias, so the old bare component id could never be selected.
+4. **Diagnosis accepts any element the fault touches.** A copper short accepts either end. The wrong kind of failure is still refused.
+5. **Each check gets its own reading.** Two checks can measure the same nets (in the failed-LED board the LED node and the anode share a net). Each reading is credited to the first matching check that has no reading yet in the phase. This fixed a scoring error found during testing (the anode reading was credited to the LED-node check, so a perfect run scored 97.9).
+6. **Mission board factory.** `MissionDef.base` gives each scenario its design. `AreaId` is now a string, so each scenario has its own inspection areas.
+
+### Reading the verification
+
+Verification needs a reading after the repair for every verification check. A verification check fails on the faulty board (tested), so it cannot pass by accident.
+
+### Limits of this stage
+
+- One board (the LED card). No simultaneous faults. No reversed polarity: the fault engine has no polarity fault, and this stage does not add one.
+- Copper is ideal apart from the labelled resistances. The copper short and the cracked track are resistive models, not copper physics. No soldering physics.
+- The 30 Ω beep threshold and the 1 mA diode test current are model assumptions. Real meters differ.
+- The bench (outside a mission) keeps its earlier resistance reading with the supply connected. Continuity on the bench now uses the unpowered board, as in a mission.
+- Scores are a rubric over simulated evidence. Failed attempts cost points, as designed. The browser test for the copper short completes with a score of 91/100 for this reason.
+- Not validated on physical hardware. No physical repair qualification.
+
+### Tests for 1.12.0
+
+- `src/pcb/scenarios.test.ts` (55 tests): for each of the five scenarios, the fault is valid and active, the repaired board equals the design, every diagnostic check shows its symptom on the faulty board and differs on the repaired board, controls match, verification passes on the repaired board and fails on the faulty board, the assignment does not reveal the fault kind or track, a correct run scores 100, a wrong kind is refused, an element the fault does not touch is refused, persistence and sanitising keep each run; plus the solver readings (short beep, OL, 60 Ω crack, 1000 Ω R1) and the shared-net regression.
+- `src/pcb/missions.test.ts` and `src/pcb/solver.test.ts`: updated for the new element rule and the continuity behaviour.
+- `tests/browser/pcb-scenarios.spec.ts` (3 tests): five scenarios offered and no assignment names its fault; a full copper-short run (inspect, measure supply on and off, diagnose with a wrong kind refused, repair with a wrong method refused, verify, report); the failed LED diode test reads OL.
+- The 1.11.0 open-track browser flow (`tests/browser/pcb-mission.spec.ts`) still passes unchanged.

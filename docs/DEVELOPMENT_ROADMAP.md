@@ -214,3 +214,21 @@ Note for 1.11.0: the cabinet's **PCB inspection view** entry is now **available*
 **Research:** `docs/PCB_RESEARCH.md`. **Architecture and mapping:** `docs/PCB_ARCHITECTURE.md`.
 
 **Next:** step (c), the low-voltage repair mission. It uses this model, and it is not started in 1.10.0.
+
+## PCB fault scenarios and simulated continuity (1.12.0)
+
+Delivered in this stage (see `docs/PCB_MISSION_ARCHITECTURE.md`, 1.12.0 update, and `docs/ENGINEERING_RESEARCH.md`):
+
+- Five LED-card scenarios: open track, copper short, wrong value, failed LED, cracked return track. Each uses the same fault engine and solver.
+- Continuity is a simulated resistance on the unpowered board, with a labelled 30 Ω beep threshold. A cracked track above the threshold does not beep but is not open.
+- An open diode reads OL. Part faults accept any pad of the part.
+- A scoring error (two checks on the same nets) was found and fixed, with a regression test.
+- Inventory: 59 items (functional 19, modelled 17, partial 10, planned 13). The new item `pcb-mission-scenarios` is functional with tests. The mission item is partial, because other boards and multi-fault boards are not done.
+
+Not done in this stage (planned, prioritised):
+
+1. **Multi-fault and reversed-polarity scenarios.** Needs a polarity fault in the engine and tests for simultaneous faults. Highest value for the PCB track.
+2. **Second board with a different design** (for example the divider card with a mission), to show the engine is not tied to the LED card.
+3. **Research for domains D to H** (embedded, computer hardware, power and solar, industrial control, advanced fields). Each needs primary sources, a licence record and a decision before any content is added. Rwanda electrical and safety requirements need authoritative sources before any statement is made.
+4. **Virtual household and high-energy DC modules.** Virtual only, no live-work instructions, and only after step 3 research.
+5. **Desktop tab-strip overflow.** The professional tab strip extends past the right edge at 1440 px (a 154 px horizontal overflow was measured on the PCB tab). Not confirmed as pre-existing against 1.11.0. To check and fix in the next stage.

@@ -2,7 +2,7 @@ import { getComponentDefinition } from '../sim/library';
 import { measureDiode, measureResistance, measureVoltage } from '../sim/measurements';
 import type { MeasurementResult, SimulationResult } from '../sim/types';
 import { FOOTPRINTS } from './footprints';
-import { netProbe, type PcbCompiled } from './compile';
+import { compileBoard, netProbe, type PcbCompiled } from './compile';
 import { netOfElement } from './connectivity';
 import type { PcbBoard } from './model';
 
@@ -55,6 +55,34 @@ export interface ReadOptions {
   supplyConnected?: boolean;
 }
 
+/**
+ * Simulated beep threshold. Real meters differ and the threshold depends on range, so this value is a
+ * labelled model assumption, not a specification of any meter.
+ */
+export const CONTINUITY_BEEP_OHMS = 30;
+
+/**
+ * Continuity follows the simulated circuit, not only the copper. Probes on one copper net read 0 Ω.
+ * Otherwise the resistance between the two nets is measured on the unpowered board, so a modelled short
+ * or crack beeps or does not beep according to its resistance. The board is always compiled without its
+ * supply here: a continuity test on a powered board would measure a disabled source as a short.
+ */
+function readContinuity(board: PcbBoard, netA: string, netB: string, sameNet: boolean): MeasurementResult {
+  if (sameNet) return { value: 0, unit: 'Ω', label: 'Continuity', warning: 'Beep · same net' };
+  let ohms: number;
+  try {
+    const unpowered = compileBoard(board, { supplyConnected: false });
+    ohms = measureResistance(unpowered.circuit, netProbe(netA), netProbe(netB)).value;
+  } catch (error) {
+    return { value: Number.NaN, unit: 'Ω', label: 'Continuity', warning: error instanceof Error ? error.message : 'Continuity test failed.' };
+  }
+  if (!Number.isFinite(ohms) || ohms > 1e9) return { value: Number.POSITIVE_INFINITY, unit: 'Ω', label: 'Continuity', warning: 'No continuity · open circuit' };
+  const shown = ohms < 10 ? ohms.toFixed(2) : ohms.toFixed(0);
+  return ohms <= CONTINUITY_BEEP_OHMS
+    ? { value: ohms, unit: 'Ω', label: 'Continuity', warning: `Beep · ${shown} Ω, below the ${CONTINUITY_BEEP_OHMS} Ω simulated threshold` }
+    : { value: ohms, unit: 'Ω', label: 'Continuity', warning: `No beep · ${shown} Ω, above the ${CONTINUITY_BEEP_OHMS} Ω simulated threshold` };
+}
+
 export function readPcb(
   board: PcbBoard,
   compiled: PcbCompiled,
@@ -81,19 +109,19 @@ export function readPcb(
   }
 
   if (mode === 'current') return readCurrent(board, compiled, simulation, elementA, elementB, base);
-  if (mode === 'continuity') {
-    const connected = netA === netB;
-    return { ...base, value: connected ? 0 : Number.POSITIVE_INFINITY, unit: 'Ω', label: 'Continuity', warning: connected ? 'Beep · same net' : 'No continuity · separate nets' };
-  }
   const a = netProbe(netA);
   const b = netProbe(netB);
+  if (mode === 'continuity') return { ...base, ...readContinuity(board, netA, netB, netA === netB) };
   try {
     if (mode === 'dcv') {
       if (!simulation) return { ...base, value: Number.NaN, unit, label: 'DC volts', warning: 'The board solver has not produced a result.' };
       return { ...base, ...measureVoltage(simulation, compiled.circuit, a, b, 'dc') };
     }
     if (mode === 'resistance') return { ...base, ...measureResistance(compiled.circuit, a, b) };
-    return { ...base, ...measureDiode(compiled.circuit, a, b) };
+    const diode = measureDiode(compiled.circuit, a, b);
+    // No forward conduction at the 1 mA test current is what an open device looks like on a meter: OL.
+    if (!Number.isFinite(diode.value)) return { ...base, value: Number.POSITIVE_INFINITY, unit: 'V', label: 'Diode', warning: 'No forward conduction at the 1 mA test current: reads OL (open).' };
+    return { ...base, ...diode };
   } catch (error) {
     return { ...base, value: Number.NaN, unit, label: mode, warning: error instanceof Error ? error.message : 'Measurement failed.' };
   }

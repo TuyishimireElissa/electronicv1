@@ -5,7 +5,7 @@ import { readPcb, type PcbReading, type ReadOptions } from './measure';
 import { isValidPcbBoard, type PcbBoard } from './model';
 import { createLedCard } from './samples';
 import {
-  MISSIONS, LED_OPEN_TRACK_MISSION as MISSION, buildMissionBoard, completeIfVerified, expectationMet, faultElementIds, latestByCheck,
+  MISSIONS, LED_OPEN_TRACK_MISSION as MISSION, buildMissionBoard, completeIfVerified, expectationMet, faultElementIds, latestByCheck, missionFaultElements,
   netLookup, newRun, recordReadingRun, scoreRun, submitDiagnosisRun, applyRepairRun, acknowledgeRun, setSupplyRun, verificationStatus, noteInspectionRun,
   type MissionCheck, type PcbMissionRun, type ReadingInput,
 } from './missions';
@@ -53,7 +53,7 @@ describe('LED open-track mission: data', () => {
     for (const mission of MISSIONS) {
       const board = buildMissionBoard(mission, []);
       expect(faultStructureError(board, mission.fault)).toBeNull();
-      expect(faultElementIds(mission.fault)).toContain(mission.correct.elementId);
+      expect(missionFaultElements(mission)).toContain(mission.correct.elementId);
       const elements = new Set(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'V1', 'V2', 'Z1', 'J1:1', 'J1:2', 'R1:1', 'R1:2', 'D1:1', 'D1:2', 'TP1:1', 'TP2:1']);
       for (const check of mission.checks) {
         expect(elements.has(check.a)).toBe(true);

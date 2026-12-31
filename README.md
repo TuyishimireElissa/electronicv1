@@ -22,7 +22,7 @@ npm run build      # Typecheck and production bundle in dist/
 npm run preview    # Serve the production build on 0.0.0.0
 ```
 
-## Portable Windows release (version 1.11.0)
+## Portable Windows release (version 1.12.0)
 
 Normal Windows users do **not** need Node.js, Python, a development server, administrator rights, or an internet connection. Node 20 is needed only to build a release from this repository.
 
@@ -36,8 +36,8 @@ npm run release:windows
 `release:windows` runs the typechecked production build and then the dependency-free packaging script in `scripts/package-windows.mjs`. It creates:
 
 ```text
-release/Electronics-Master-Lab-1.11.0-windows.zip
-release/Electronics-Master-Lab-1.11.0-windows/
+release/Electronics-Master-Lab-1.12.0-windows.zip
+release/Electronics-Master-Lab-1.12.0-windows/
   index.html                 # self-contained JS + CSS; open directly
   START-WINDOWS.cmd          # double-click browser launcher
   START-WINDOWS.ps1          # alternate PowerShell launcher
@@ -55,10 +55,10 @@ The Windows GitHub Actions job publishes the release as a workflow artifact name
 
 1. Open the repository’s **Actions** tab and choose a completed **Verify Electronics Master Lab** run for this branch/commit.
 2. Open the run summary and scroll to **Artifacts**. Download `electronics-master-lab-windows-<run_id>-<run_attempt>.zip` from the Windows job.
-3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.11.0-windows.zip`.
-4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.11.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
+3. Extract that downloaded artifact ZIP. Inside it is `Electronics-Master-Lab-1.12.0-windows.zip`.
+4. Extract the inner release ZIP as well, then double-click `START-WINDOWS.cmd` inside the extracted `Electronics-Master-Lab-1.12.0-windows` folder. Alternatively, run `.\START-WINDOWS.ps1` in PowerShell or open `index.html` directly.
 
-The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.11.0-windows.zip`.
+The artifact is produced only after the Windows job’s launcher probe and browser workflows succeed. A local build can instead be copied directly from `release/Electronics-Master-Lab-1.12.0-windows.zip`.
 
 ### Offline and data checks
 
@@ -135,6 +135,16 @@ Vitest explicitly excludes `tests/browser/**`, so `npm test` never tries to exec
 - [x] A dismissible first-run welcome guide, replayable from Settings, responsive graphite/contrast themes, reduced-motion support, visible focus states, keyboard-operable instrument tabs, and a mobile navigation menu.
 - [x] Local persistence for the current circuit, saved projects, settings, profile, XP, achievements, lessons, mission diagnosis/verification status, and the active randomized mission, with versioned full-lab backup/restore and compatibility checks.
 - [x] Tracked Playwright configuration/specs and GitHub Actions workflows for Ubuntu and Windows verification, including a self-contained offline HTML/ZIP launcher package.
+
+## Release notes — 1.12.0
+
+- **Five LED-card fault scenarios.** The PCB fault missions now offer five hidden faults on the same LED card: open track, copper short, wrong value (R1 at 1 kΩ), failed LED (open diode), and a cracked return track (60 Ω). Each one runs through the same fault engine and solver, and each has its own assignment, checks, hints and explanation.
+- **Continuity is simulated.** Two probes on one copper net read 0 Ω. Otherwise the meter measures the resistance between the two nets on the unpowered board. A reading at or below 30 Ω beeps (a labelled model threshold, not a meter specification). A cracked track above the threshold does not beep and is not reported as open. On the divider card, TP1 to TP2 now reads 1000 Ω with no beep, instead of open.
+- **Open diode reads OL.** A diode that does not conduct at the 1 mA test current reads OL.
+- **Pad-level part faults.** Diagnosing a damaged LED or a wrong-value R1 accepts either pad of that part.
+- **Scoring fix.** Two checks that measure the same nets each get their own reading. A perfect run now scores 100 in every scenario (tested).
+- **Limits.** Five single-fault scenarios on one board. No reversed polarity and no multi-fault boards in this release. Simulated results only. Not validated on physical hardware, and no physical repair is claimed.
+- **Docs.** `docs/ENGINEERING_RESEARCH.md` (new: research status for domains A to H, sources with access dates, and what was not researched), the 1.12.0 update in `docs/PCB_MISSION_ARCHITECTURE.md`, the roadmap, and the regenerated capability inventory (59 items).
 
 ## Release notes — 1.11.0
 
@@ -297,7 +307,16 @@ docs/DEVELOPMENT_ROADMAP.md       Next slices, verification commands, and resume
 
 ## Verification
 
-Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.11.0** (PCB fault missions):
+Last verified locally on **2026-12-30** on branch `arena/a6221a08-electronicv1` for release **1.12.0** (five PCB fault scenarios):
+
+- `npx vitest run` (unit suite): **58 test files, 661 tests passed**, including the scenario tests (`src/pcb/scenarios.test.ts`, 55 tests), the mission and solver tests, the backup mission section, and the capability inventory evidence rules.
+- `npm run typecheck`: **passed** (exit 0). `npm run build`: **passed** (exit 0).
+- Playwright, serial (`npx playwright test`), against the dev server with a local Chromium build: **82 of 82 passed**, including `tests/browser/pcb-scenarios.spec.ts` (3 tests) and the offline `file://` spec against the packaged 1.12.0 HTML.
+- `npm run release:windows`: built `release/Electronics-Master-Lab-1.12.0-windows.zip` (365,234 bytes; SHA-256 `016ff983073a59845cb1cd4bc82b7b1ee6b8c94a10568aa42db37fafb74fe012`); `unzip -t` is clean and the extracted `version.json` reads 1.12.0 with `offline: true`. Not executed on physical Windows.
+- Known observation, not confirmed as a regression: at 1440 px the professional tab strip scrolls the page horizontally by 154 px on the PCB tab (measured once, 2026-12-30). Mobile width (390 px) showed 0 px overflow.
+
+Verification for 1.11.0 (historical, at commit `1dcbfce`):
+
 
 - `npx vitest run` (unit suite): **57 test files, 606 tests passed**, including the mission unit tests (`src/pcb/missions.test.ts`), the backup mission section (`src/state/backup.test.ts`), the tool cabinet registry, and the capability inventory evidence rules.
 - `npm run typecheck`: **passed**. `npm run build`: **passed**.

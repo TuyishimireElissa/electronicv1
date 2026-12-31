@@ -244,7 +244,9 @@ describe('board meter readings', () => {
     const board = createDividerCard();
     expect(meter(board, 'dcv', 'TP1:1', 'J1:2').value).toBeCloseTo(2.5, 6);
     expect(meter(board, 'continuity', 'TP1:1', 'R1:2').value).toBe(0);
-    expect(meter(board, 'continuity', 'TP1:1', 'TP2:1').value).toBe(Number.POSITIVE_INFINITY);
+    // TP1 (OUT) to TP2 (VCC) through R1 on the unpowered board: 1 kΩ, which is above the beep threshold.
+    expect(meter(board, 'continuity', 'TP1:1', 'TP2:1').value).toBeCloseTo(1000, 3);
+    expect(meter(board, 'continuity', 'TP1:1', 'TP2:1').warning).toContain('No beep');
   });
 
   it('resistance: one 1 kΩ part between two separate nets reads 1000 Ω', () => {

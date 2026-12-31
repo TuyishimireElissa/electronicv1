@@ -1,9 +1,10 @@
 import { netOfElement, type Connectivity } from './connectivity';
 import { FAULT_KIND_INFO, type ElementRef, type FaultKind, type PcbFault } from './faults';
+import { FOOTPRINTS } from './footprints';
 import { formatMeasurement } from './inspect';
 import { createLedCard } from './samples';
 import type { PcbBoard } from './model';
-import type { PcbMeterMode } from './measure';
+import { CONTINUITY_BEEP_OHMS, type PcbMeterMode } from './measure';
 
 /**
  * PCB fault diagnosis and repair missions. A mission is data: a fixed sample board, one hidden fault,
@@ -45,9 +46,7 @@ export const METER_GUIDE: Record<PcbMeterMode, string> = {
   current: 'Measures current through one part. Put the probes on the two pads of that part, so the meter is in series with it. Never place it across a supply or a live node.',
 };
 
-export type AreaId = 'supply' | 'series' | 'led' | 'link' | 'test-points' | 'return';
-
-export interface InspectionArea { id: AreaId; label: string; elements: string[] }
+export interface InspectionArea { id: string; label: string; elements: string[] }
 
 export type Expectation =
   | { kind: 'value'; value: number; tolerance: number }
@@ -71,6 +70,8 @@ export interface MissionDef {
   title: string;
   summary: string;
   boardName: string;
+  /** The fault-free design the mission starts from. The hidden fault is added to a copy of it. */
+  base: () => PcbBoard;
   assignment: {
     identification: string;
     description: string;
@@ -110,6 +111,7 @@ const LED_NODE_V = 5 - 330 * LED_CURRENT_A; // 2.1304 V
 
 export const LED_OPEN_TRACK_MISSION: MissionDef = {
   id: 'led-open-track',
+  base: createLedCard,
   title: 'LED card: no light',
   summary: 'A returned LED indicator card does not light. Find the fault, repair it and prove the board works again.',
   boardName: 'LED indicator card',
@@ -173,7 +175,276 @@ export const LED_OPEN_TRACK_MISSION: MissionDef = {
   },
 };
 
-export const MISSIONS: MissionDef[] = [LED_OPEN_TRACK_MISSION];
+
+// ---------------------------------------------------------------- further LED card scenarios
+// Each scenario uses the same fault-free LED card and one hidden fault from the fault engine. Expected
+// values are analytical from the design, and each one is checked against the solver in the tests.
+
+const LED_CARD_INSPECTION_AREAS: InspectionArea[] = [
+  { id: 'supply', label: 'Supply header J1', elements: ['J1:1', 'J1:2'] },
+  { id: 'series', label: 'Series resistor R1', elements: ['R1:1', 'R1:2'] },
+  { id: 'led', label: 'LED D1', elements: ['D1:1', 'D1:2'] },
+  { id: 'test-points', label: 'Test points TP1 and TP2', elements: ['TP1:1', 'TP2:1'] },
+  { id: 'return', label: 'LED return via V1 and the GND plane', elements: ['V1', 'V2'] },
+  { id: 'copper', label: 'Top-layer copper T1 to T4', elements: ['T1', 'T2', 'T3', 'T4'] },
+];
+
+const LED_CARD_SAFETY = [
+  'Disconnect the supply before any resistance, continuity or diode reading. The meter refuses those readings on a powered board.',
+  'Never place the current meter across the supply or a live node.',
+  'Handle the card only with an ESD strap and mat.',
+  'This is a simulated board. No hardware is involved.',
+];
+
+const LED_CARD_SAFETY_CHECKLIST = [
+  'I will disconnect the supply before any resistance, continuity or diode reading.',
+  'I will not place the current meter across the supply or a live node.',
+  'I understand this is a simulated board. The result is not a hardware measurement.',
+];
+
+const LED_CARD_TOOLS = ['Board meter: DC volts, resistance, continuity, diode and DC current.', 'Element inspector and trace.', 'Supply switch on J1.', 'ESD mat and wrist strap from the cabinet.'];
+
+const LED_CARD_DESIGN = ['Supply: 5 V DC on J1 pin 1, GND on J1 pin 2.', 'R1: 330 Ω, 5 % tolerance (designed value).', 'D1: red LED, forward voltage 2 V, dynamic resistance 15 Ω.'];
+
+const LED_CARD_BASE_DESCRIPTION = 'A two-layer card, 40 × 24 mm. A 5 V supply header (J1) feeds a 330 Ω series resistor (R1) and a red LED (D1). The LED cathode returns to the GND plane on the bottom layer through via V1. J1 pin 2 reaches the same plane through via V2.';
+
+const LED_CARD_EXPECTED_OUTCOME = 'The LED conducts at its designed current, about 8.7 mA, and the LED node sits at about 2.13 V with respect to GND.';
+
+/** Node voltage of a shorted LED node: the 1 Ω short sets it to I × 1 Ω. */
+const SHORT_CURRENT_A = 5 / 331; // 5 V through R1 (330 Ω) and the 1 Ω short
+const SHORT_NODE_V = SHORT_CURRENT_A * 1;
+
+/** R1 at 1 kΩ: the LED node is the forward drop plus the LED's dynamic resistance times the current. */
+const WRONG_CURRENT_A = 3 / 1015; // (5 V − 2 V) / (1000 Ω + 15 Ω)
+const WRONG_NODE_V = 2 + 15 * WRONG_CURRENT_A;
+
+/** A 60 Ω crack in the return track, in series with R1 and the LED. */
+const CRACK_OHMS = 60;
+const CRACK_CURRENT_A = 3 / (330 + CRACK_OHMS + 15);
+const CRACK_NODE_V = 2 + (15 + CRACK_OHMS) * CRACK_CURRENT_A;
+const CRACK_RETURN_V = CRACK_OHMS * CRACK_CURRENT_A;
+
+export const LED_COPPER_SHORT_MISSION: MissionDef = {
+  id: 'led-copper-short',
+  base: createLedCard,
+  title: 'LED card: dark, low node',
+  summary: 'A returned LED indicator card stays dark and draws more current than the design. Find the fault, repair it and prove the board works again.',
+  boardName: 'LED indicator card',
+  assignment: {
+    identification: 'Board: LED indicator card 1.0 · Job LED-IND-0114 · Returned after transport',
+    description: LED_CARD_BASE_DESCRIPTION,
+    reportedProblem: 'The LED does not light when the 5 V supply is connected.',
+    symptoms: ['The LED stays dark with the supply on.', 'The card was returned in a box with other boards. The customer did not repair it.'],
+    operatingConditions: ['Bench supply at 5 V DC, room temperature.', 'Only the J1 header is used. No external loads are connected.'],
+    tools: LED_CARD_TOOLS,
+    safety: LED_CARD_SAFETY,
+    objectives: ['Inspect the board before you measure, and say what you saw.', 'Choose the instrument and mode for each check.', 'Identify the faulty element and the kind of failure, supported by readings.', 'Repair the board in the model.', 'Verify recovery with repeated readings.'],
+    designData: LED_CARD_DESIGN,
+    expectedOutcome: LED_CARD_EXPECTED_OUTCOME,
+  },
+  safetyChecklist: LED_CARD_SAFETY_CHECKLIST,
+  fault: { id: 'F1', kind: 'copper-short', a: { kind: 'pad', componentId: 'TP2', padNumber: '1' }, b: { kind: 'pad', componentId: 'J1', padNumber: '2' }, ohms: 1 },
+  correct: { kind: 'copper-short', elementId: 'TP2:1' },
+  inspectionAreas: LED_CARD_INSPECTION_AREAS,
+  checks: [
+    { id: 'supply-rail', label: 'Supply rail at TP1 (GND reference J1:2)', phase: 'diagnostic', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'led-node', label: 'LED node TP2 to GND', phase: 'diagnostic', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: SHORT_NODE_V, tolerance: 0.02 }, symptom: true },
+    { id: 'series-current', label: 'Current through R1 (series)', phase: 'diagnostic', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: SHORT_CURRENT_A, tolerance: 0.0005 }, symptom: true },
+    { id: 'short-continuity', label: 'Continuity TP2 to GND pin J1:2 (supply off)', phase: 'diagnostic', mode: 'continuity', a: 'TP2:1', b: 'J1:2', expect: { kind: 'connected' }, symptom: true },
+    { id: 'r1-resistance', label: 'Resistance of R1 (supply off)', phase: 'diagnostic', mode: 'resistance', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: 330, tolerance: 5 }, symptom: false },
+    { id: 'v-supply', label: 'Supply rail at TP1', phase: 'verification', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'v-led-node', label: 'LED node TP2 to GND', phase: 'verification', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: LED_NODE_V, tolerance: 0.02 }, symptom: false },
+    { id: 'v-current', label: 'Current through R1 (series)', phase: 'verification', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: LED_CURRENT_A, tolerance: 0.0002 }, symptom: false },
+    { id: 'v-no-short', label: 'Continuity TP2 to GND pin J1:2 (supply off)', phase: 'verification', mode: 'continuity', a: 'TP2:1', b: 'J1:2', expect: { kind: 'open' }, symptom: false },
+  ],
+  readingBudget: 14,
+  hints: {
+    receive: ['Read the assignment and the safety checklist before you touch the board.'],
+    inspect: ['A node that sits near 0 V is held low by something. Check the copper around it, not only the part.'],
+    diagnose: ['Compare the node voltage and the series current with the design. Then, with the supply off, ask whether the node has a low-resistance path to another net.'],
+    repair: ['Match the method to the failure. Copper that should not be there is cut. Replacing a part does not remove copper.'],
+    verify: ['Repeat the node and current readings, and the continuity check that showed the path. Power the board again for voltage and current readings.'],
+  },
+  explanation: {
+    cause: 'A stray copper strand joined the LED node test point to the GND pin. The short pulled the node to about 15 mV, so the LED stayed dark, and R1 carried about 15 mA, about 1.7 times the designed current.',
+    diagnosticPath: [
+      'The supply rail reads 5 V, so the source is healthy.',
+      'The LED node reads about 0 V and R1 carries about 15 mA. The current is limited only by R1 and a low-resistance path.',
+      'With the supply off, the node beeps to the GND pin, at about 1 Ω.',
+      'R1 reads 330 Ω, so the resistor is good.',
+      'The fault is a copper short between TP2 and the GND pin.',
+    ],
+    finalBehaviour: 'After the cut, the LED node reads about 2.13 V, R1 carries about 8.7 mA, and the continuity from TP2 to GND is open.',
+  },
+};
+
+export const LED_WRONG_VALUE_MISSION: MissionDef = {
+  id: 'led-wrong-value',
+  base: createLedCard,
+  title: 'LED card: dim glow',
+  summary: 'A returned LED indicator card glows much more dimly than the sample card. Find the part that is wrong, repair it and prove the board works again.',
+  boardName: 'LED indicator card',
+  assignment: {
+    identification: 'Board: LED indicator card 1.0 · Job LED-IND-0115 · Returned from a test rig',
+    description: LED_CARD_BASE_DESCRIPTION,
+    reportedProblem: 'The LED glows much more dimly than the sample card did at the factory.',
+    symptoms: ['The LED is dim with the supply on.', 'The card has not been dropped or modified, according to the customer.'],
+    operatingConditions: ['Bench supply at 5 V DC, room temperature.', 'Only the J1 header is used. No external loads are connected.'],
+    tools: LED_CARD_TOOLS,
+    safety: LED_CARD_SAFETY,
+    objectives: ['Inspect the board before you measure, and say what you saw.', 'Choose the instrument and mode for each check.', 'Identify the faulty element and the kind of failure, supported by readings.', 'Repair the board in the model.', 'Verify recovery with repeated readings.'],
+    designData: LED_CARD_DESIGN,
+    expectedOutcome: LED_CARD_EXPECTED_OUTCOME,
+  },
+  safetyChecklist: LED_CARD_SAFETY_CHECKLIST,
+  fault: { id: 'F1', kind: 'wrong-value', componentId: 'R1', parameter: 'resistance', value: 1000 },
+  correct: { kind: 'wrong-value', elementId: 'R1:1' },
+  inspectionAreas: LED_CARD_INSPECTION_AREAS,
+  checks: [
+    { id: 'supply-rail', label: 'Supply rail at TP1 (GND reference J1:2)', phase: 'diagnostic', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'led-node', label: 'LED node TP2 to GND', phase: 'diagnostic', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: WRONG_NODE_V, tolerance: 0.02 }, symptom: true },
+    { id: 'series-current', label: 'Current through R1 (series)', phase: 'diagnostic', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: WRONG_CURRENT_A, tolerance: 0.0002 }, symptom: true },
+    { id: 'r1-resistance', label: 'Resistance of R1 (supply off)', phase: 'diagnostic', mode: 'resistance', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: 1000, tolerance: 5 }, symptom: true },
+    { id: 'link-continuity', label: 'Continuity TP2 to the LED anode (supply off)', phase: 'diagnostic', mode: 'continuity', a: 'TP2:1', b: 'D1:1', expect: { kind: 'connected' }, symptom: false },
+    { id: 'v-supply', label: 'Supply rail at TP1', phase: 'verification', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'v-led-node', label: 'LED node TP2 to GND', phase: 'verification', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: LED_NODE_V, tolerance: 0.02 }, symptom: false },
+    { id: 'v-current', label: 'Current through R1 (series)', phase: 'verification', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: LED_CURRENT_A, tolerance: 0.0002 }, symptom: false },
+    { id: 'v-r1', label: 'Resistance of R1 (supply off)', phase: 'verification', mode: 'resistance', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: 330, tolerance: 5 }, symptom: false },
+  ],
+  readingBudget: 14,
+  hints: {
+    receive: ['Read the assignment and the safety checklist before you touch the board.'],
+    inspect: ['Looking at the copper does not show whether a part has the designed value. Measure it.'],
+    diagnose: ['Compare each reading with the design data. A current that is low while the copper is intact points to a part whose value differs from the design.'],
+    repair: ['A repair must match the kind of failure and the element it affects. Fitting the designed value fixes a wrong-value fault.'],
+    verify: ['Repeat the readings that showed the symptom. Power the board again for voltage and current readings.'],
+  },
+  explanation: {
+    cause: 'R1 was fitted as 1 kΩ instead of the designed 330 Ω. The higher series resistance cut the current to about 3 mA, so the LED glowed dimly and the LED node sat at about 2.04 V.',
+    diagnosticPath: [
+      'The supply rail reads 5 V, so the source is healthy.',
+      'The LED node reads about 2.04 V and R1 carries about 3 mA, far below the designed 8.7 mA.',
+      'With the supply off, R1 reads 1000 Ω, not its designed 330 Ω.',
+      'The continuity from the LED node to the anode is connected, so the copper is intact.',
+      'The fault is a wrong value on R1.',
+    ],
+    finalBehaviour: 'After the replacement, R1 reads 330 Ω, carries about 8.7 mA and the LED node sits at about 2.13 V.',
+  },
+};
+
+export const LED_FAILED_LED_MISSION: MissionDef = {
+  id: 'led-failed-led',
+  base: createLedCard,
+  title: 'LED card: LED never lights',
+  summary: 'A returned LED indicator card does not light, and the copper around it looks sound. Find the failed part, repair it and prove the board works again.',
+  boardName: 'LED indicator card',
+  assignment: {
+    identification: 'Board: LED indicator card 1.0 · Job LED-IND-0116 · Returned from a school kit',
+    description: LED_CARD_BASE_DESCRIPTION,
+    reportedProblem: 'The LED does not light when the 5 V supply is connected.',
+    symptoms: ['The LED stays dark with the supply on.', 'The card was used in a classroom kit for three weeks.'],
+    operatingConditions: ['Bench supply at 5 V DC, room temperature.', 'Only the J1 header is used. No external loads are connected.'],
+    tools: LED_CARD_TOOLS,
+    safety: LED_CARD_SAFETY,
+    objectives: ['Inspect the board before you measure, and say what you saw.', 'Choose the instrument and mode for each check.', 'Identify the faulty element and the kind of failure, supported by readings.', 'Repair the board in the model.', 'Verify recovery with repeated readings.'],
+    designData: LED_CARD_DESIGN,
+    expectedOutcome: LED_CARD_EXPECTED_OUTCOME,
+  },
+  safetyChecklist: LED_CARD_SAFETY_CHECKLIST,
+  fault: { id: 'F1', kind: 'damaged-component', componentId: 'D1', mode: 'open' },
+  correct: { kind: 'damaged-component', elementId: 'D1:1' },
+  inspectionAreas: LED_CARD_INSPECTION_AREAS,
+  checks: [
+    { id: 'supply-rail', label: 'Supply rail at TP1 (GND reference J1:2)', phase: 'diagnostic', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'led-node', label: 'LED node TP2 to GND', phase: 'diagnostic', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: true },
+    { id: 'anode', label: 'LED anode D1 pad 1 to GND', phase: 'diagnostic', mode: 'dcv', a: 'D1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: true },
+    { id: 'series-current', label: 'Current through R1 (series)', phase: 'diagnostic', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: 0, tolerance: 0.0001 }, symptom: true },
+    { id: 'led-diode', label: 'Diode test across D1 (supply off)', phase: 'diagnostic', mode: 'diode', a: 'D1:1', b: 'D1:2', expect: { kind: 'open' }, symptom: true },
+    { id: 'r1-resistance', label: 'Resistance of R1 (supply off)', phase: 'diagnostic', mode: 'resistance', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: 330, tolerance: 5 }, symptom: false },
+    { id: 'link-continuity', label: 'Continuity TP2 to the LED anode (supply off)', phase: 'diagnostic', mode: 'continuity', a: 'TP2:1', b: 'D1:1', expect: { kind: 'connected' }, symptom: false },
+    { id: 'v-supply', label: 'Supply rail at TP1', phase: 'verification', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'v-led-node', label: 'LED node TP2 to GND', phase: 'verification', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: LED_NODE_V, tolerance: 0.02 }, symptom: false },
+    { id: 'v-current', label: 'Current through R1 (series)', phase: 'verification', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: LED_CURRENT_A, tolerance: 0.0002 }, symptom: false },
+    { id: 'v-led-diode', label: 'Diode test across D1 (supply off)', phase: 'verification', mode: 'diode', a: 'D1:1', b: 'D1:2', expect: { kind: 'value', value: 2.015, tolerance: 0.05 }, symptom: false },
+  ],
+  readingBudget: 14,
+  hints: {
+    receive: ['Read the assignment and the safety checklist before you touch the board.'],
+    inspect: ['Looking at the copper does not show whether a part conducts. Measurements do.'],
+    diagnose: ['Compare the anode voltage with the LED node voltage. Then test the LED itself with the supply off.'],
+    repair: ['A damaged part is replaced. A track repair does not restore a part that no longer conducts.'],
+    verify: ['Repeat the readings that showed the symptom. Test the LED itself again with the supply off.'],
+  },
+  explanation: {
+    cause: 'The LED D1 had failed open. Its junction no longer conducts, so no current flows and the LED stays dark. The copper from R1 reaches the anode, so the anode and the LED node both sit at the supply voltage.',
+    diagnosticPath: [
+      'The supply rail reads 5 V, so the source is healthy.',
+      'The LED node and the anode both read 5 V with no current through R1. The copper reaches the anode.',
+      'With the supply off, R1 reads 330 Ω, and the continuity from the node to the anode is connected.',
+      'Across the LED itself, the diode test reads OL: no forward conduction at the 1 mA test current.',
+      'The fault is a damaged LED, D1.',
+    ],
+    finalBehaviour: 'After the replacement, the LED forward drop is about 2.0 V, R1 carries about 8.7 mA and the LED node sits at about 2.13 V.',
+  },
+};
+
+export const LED_CRACKED_TRACK_MISSION: MissionDef = {
+  id: 'led-cracked-track',
+  base: createLedCard,
+  title: 'LED card: weak glow',
+  summary: 'A returned LED indicator card glows weakly, and its return is not at 0 V. Find the fault, repair it and prove the board works again.',
+  boardName: 'LED indicator card',
+  assignment: {
+    identification: 'Board: LED indicator card 1.0 · Job LED-IND-0117 · Returned after assembly-line handling',
+    description: LED_CARD_BASE_DESCRIPTION,
+    reportedProblem: 'The LED glows weakly with the supply connected, weaker than the sample card at the factory.',
+    symptoms: ['The LED is weak with the supply on.', 'The card was handled on the assembly line, according to the customer.'],
+    operatingConditions: ['Bench supply at 5 V DC, room temperature.', 'Only the J1 header is used. No external loads are connected.'],
+    tools: LED_CARD_TOOLS,
+    safety: LED_CARD_SAFETY,
+    objectives: ['Inspect the board before you measure, and say what you saw.', 'Choose the instrument and mode for each check.', 'Identify the faulty element and the kind of failure, supported by readings.', 'Repair the board in the model.', 'Verify recovery with repeated readings.'],
+    designData: LED_CARD_DESIGN,
+    expectedOutcome: LED_CARD_EXPECTED_OUTCOME,
+  },
+  safetyChecklist: LED_CARD_SAFETY_CHECKLIST,
+  fault: { id: 'F1', kind: 'resistive-track', trackId: 'T5', ohms: CRACK_OHMS },
+  correct: { kind: 'resistive-track', elementId: 'T5' },
+  inspectionAreas: LED_CARD_INSPECTION_AREAS,
+  checks: [
+    { id: 'supply-rail', label: 'Supply rail at TP1 (GND reference J1:2)', phase: 'diagnostic', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'led-node', label: 'LED node TP2 to GND', phase: 'diagnostic', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: CRACK_NODE_V, tolerance: 0.02 }, symptom: true },
+    { id: 'series-current', label: 'Current through R1 (series)', phase: 'diagnostic', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: CRACK_CURRENT_A, tolerance: 0.0002 }, symptom: true },
+    { id: 'return-voltage', label: 'LED cathode D1 pad 2 to GND', phase: 'diagnostic', mode: 'dcv', a: 'D1:2', b: 'J1:2', expect: { kind: 'value', value: CRACK_RETURN_V, tolerance: 0.02 }, symptom: true },
+    { id: 'return-resistance', label: 'Resistance from D1 pad 2 to via V1 (supply off)', phase: 'diagnostic', mode: 'continuity', a: 'D1:2', b: 'V1', expect: { kind: 'value', value: CRACK_OHMS, tolerance: 5 }, symptom: true },
+    { id: 'link-continuity', label: 'Continuity TP2 to the LED anode (supply off)', phase: 'diagnostic', mode: 'continuity', a: 'TP2:1', b: 'D1:1', expect: { kind: 'connected' }, symptom: false },
+    { id: 'v-supply', label: 'Supply rail at TP1', phase: 'verification', mode: 'dcv', a: 'TP1:1', b: 'J1:2', expect: { kind: 'value', value: 5, tolerance: 0.05 }, symptom: false },
+    { id: 'v-led-node', label: 'LED node TP2 to GND', phase: 'verification', mode: 'dcv', a: 'TP2:1', b: 'J1:2', expect: { kind: 'value', value: LED_NODE_V, tolerance: 0.02 }, symptom: false },
+    { id: 'v-current', label: 'Current through R1 (series)', phase: 'verification', mode: 'current', a: 'R1:1', b: 'R1:2', expect: { kind: 'value', value: LED_CURRENT_A, tolerance: 0.0002 }, symptom: false },
+    { id: 'v-return', label: 'LED cathode D1 pad 2 to GND', phase: 'verification', mode: 'dcv', a: 'D1:2', b: 'J1:2', expect: { kind: 'value', value: 0, tolerance: 0.02 }, symptom: false },
+    { id: 'v-return-link', label: 'Continuity D1 pad 2 to via V1 (supply off)', phase: 'verification', mode: 'continuity', a: 'D1:2', b: 'V1', expect: { kind: 'value', value: 0, tolerance: 0.5 }, symptom: false },
+  ],
+  readingBudget: 14,
+  hints: {
+    receive: ['Read the assignment and the safety checklist before you touch the board.'],
+    inspect: ['Look at each node that should be at a known voltage. A reading between the design value and open is still a fault.'],
+    diagnose: ['Check the LED cathode against GND. A healthy return reads 0 V. With the supply off, a finite resistance is not an open circuit, even when it does not beep.'],
+    repair: ['A cracked track is repaired by bridging the weak section. Replacing a part does not restore copper.'],
+    verify: ['Repeat the cathode and current readings. Test the return path again with the supply off.'],
+  },
+  explanation: {
+    cause: 'Track T5, the LED return track from the LED cathode to via V1, was cracked. The crack added about 60 Ω in series with the LED. The current fell to about 7.4 mA and the LED node rose to about 2.56 V, so the LED glowed weakly. The track still conducted, so it was not open.',
+    diagnosticPath: [
+      'The supply rail reads 5 V, so the source is healthy.',
+      'The LED node reads about 2.56 V and R1 carries about 7.4 mA, below the designed 8.7 mA.',
+      'The LED cathode sits at about 0.44 V above GND, although via V1 is at 0 V.',
+      'With the supply off, the resistance across the return track is about 60 Ω. A finite value is not an open circuit, so the meter does not beep.',
+      'The fault is a cracked track on the return path: track T5.',
+    ],
+    finalBehaviour: 'After the bridge, the LED cathode reads 0 V, R1 carries about 8.7 mA and the LED node sits at about 2.13 V.',
+  },
+};
+
+export const MISSIONS: MissionDef[] = [LED_OPEN_TRACK_MISSION, LED_COPPER_SHORT_MISSION, LED_WRONG_VALUE_MISSION, LED_FAILED_LED_MISSION, LED_CRACKED_TRACK_MISSION];
 
 export function missionById(id: string): MissionDef | undefined {
   return MISSIONS.find((mission) => mission.id === id);
@@ -181,9 +452,14 @@ export function missionById(id: string): MissionDef | undefined {
 
 /** The board the learner sees. Only the mission's fault is applied, until a valid repair removes it. */
 export function buildMissionBoard(mission: MissionDef, resolvedFaultIds: readonly string[]): PcbBoard {
-  const base = createLedCard();
+  const base = mission.base();
   const active = resolvedFaultIds.includes(mission.fault.id) ? [] : [mission.fault];
   return { ...base, name: mission.boardName, faults: active };
+}
+
+/** The board elements a mission's fault touches. Diagnosis and repair must name one of these. */
+export function missionFaultElements(mission: MissionDef): string[] {
+  return faultElementIds(mission.fault, mission.base());
 }
 
 // ---------------------------------------------------------------- run state
@@ -344,7 +620,11 @@ export function recordReadingRun(mission: MissionDef, run: PcbMissionRun, input:
   let matched: boolean | null = null;
   if (netA && netB) {
     const reading = { value: Number.isFinite(input.value) ? input.value : null, open: input.open };
-    const check = mission.checks.find((candidate) => candidate.phase === phase && candidate.mode === input.mode && sameNets([netOf(candidate.a), netOf(candidate.b)], [netA, netB]));
+    // Two checks can measure the same nets (for example the LED node and the anode, when the copper joins them).
+    // Each one gets its own reading: the first matching check that has no reading yet in this phase.
+    const candidates = mission.checks.filter((candidate) => candidate.phase === phase && candidate.mode === input.mode && sameNets([netOf(candidate.a), netOf(candidate.b)], [netA, netB]));
+    const answered = latestByCheck(run.readings, phase);
+    const check = candidates.find((candidate) => !answered.has(candidate.id)) ?? candidates[0];
     if (check) {
       checkId = check.id;
       matched = expectationMet(check.expect, reading);
@@ -377,7 +657,12 @@ export function recordReadingRun(mission: MissionDef, run: PcbMissionRun, input:
 
 /** The log shows the same text the meter shows, so the learner sees one number, not two. */
 function describeValue(input: ReadingInput): string {
-  if (input.mode === 'continuity') return input.open ? 'open (no continuity)' : 'connected';
+  if (input.mode === 'continuity') {
+    if (input.open) return 'open (no continuity)';
+    const ohms = formatMeasurement(input.value, 'Ω');
+    return input.value <= CONTINUITY_BEEP_OHMS ? `beep, ${ohms} (below the ${CONTINUITY_BEEP_OHMS} Ω simulated threshold)` : `no beep, ${ohms}`;
+  }
+  if (input.mode === 'diode' && input.open) return 'OL: no forward conduction at the 1 mA test current';
   if (input.open) return 'open circuit';
   return formatMeasurement(input.value, input.unit);
 }
@@ -397,7 +682,7 @@ export function symptomSupport(mission: MissionDef, run: PcbMissionRun): number 
 export function submitDiagnosisRun(mission: MissionDef, run: PcbMissionRun, kind: FaultKind, elementId: string, now: string): ActionResult {
   if (run.stage === 'receive' || run.stage === 'inspect') return { run, ok: false, message: 'Take at least one electrical reading before you identify the fault.' };
   if (run.stage !== 'diagnose') return { run, ok: false, message: 'The fault is already identified. Continue with the repair.' };
-  const correct = kind === mission.correct.kind && elementId === mission.correct.elementId;
+  const correct = kind === mission.correct.kind && missionFaultElements(mission).includes(elementId);
   const supporting = symptomSupport(mission, run);
   const diagnosis: MissionDiagnosis = { at: now, kind, elementId, correct, supporting };
   const next = { ...touch(run, now), diagnoses: [...run.diagnoses, diagnosis], stage: correct ? 'repair' as const : run.stage };
@@ -405,15 +690,22 @@ export function submitDiagnosisRun(mission: MissionDef, run: PcbMissionRun, kind
   return { run: next, ok: true, message: 'Diagnosis accepted. Repair the element that the readings point to.' };
 }
 
-/** The elements a fault touches, as board element ids. */
-export function faultElementIds(fault: PcbFault): string[] {
+/**
+ * The elements a fault touches, as board element ids. A part fault touches every pad of the part, so
+ * a learner who names either pad of a damaged LED is naming the right element.
+ */
+export function faultElementIds(fault: PcbFault, board?: PcbBoard): string[] {
   const refId = (ref: ElementRef) => (ref.kind === 'pad' ? `${ref.componentId}:${ref.padNumber}` : ref.kind === 'track' ? ref.trackId : ref.kind === 'via' ? ref.viaId : ref.zoneId);
   switch (fault.kind) {
     case 'open-track': case 'resistive-track': return [fault.trackId];
     case 'damaged-via': return [fault.viaId];
     case 'solder-bridge': case 'copper-short': return [refId(fault.a), refId(fault.b)];
     case 'lifted-pad': return [`${fault.componentId}:${fault.padNumber}`];
-    default: return [fault.componentId];
+    default: {
+      const component = board?.components.find((item) => item.id === fault.componentId);
+      if (!component) return [fault.componentId];
+      return FOOTPRINTS[component.footprint].pads.map((pad) => `${component.id}:${pad.number}`);
+    }
   }
 }
 
@@ -422,7 +714,7 @@ export function applyRepairRun(mission: MissionDef, run: PcbMissionRun, kind: Fa
   if (run.stage !== 'repair') return { run, ok: false, message: run.stage === 'verify' || run.stage === 'complete' ? 'The repair is already done.' : 'Identify the fault before you repair it.' };
   const fault = mission.fault;
   const active = !run.resolvedFaultIds.includes(fault.id);
-  const ok = active && kind === fault.kind && faultElementIds(fault).includes(elementId);
+  const ok = active && kind === fault.kind && missionFaultElements(mission).includes(elementId);
   const message = ok
     ? `Repair applied with “${FAULT_KIND_INFO[kind].repair}” on ${elementId}. The board was rebuilt without the fault.`
     : `No change: that repair does not address the fault on ${elementId}. The board is unchanged.`;
