@@ -317,14 +317,33 @@ test.describe('bench supply on a phone', () => {
  *   - Output off, or the cables unplugged: the board has no source, so TP2:1 reads 0 V.
  */
 test.describe('bench supply: the complete workshop walk', () => {
+  test('a turn that would put the supply over the bench edge is refused, and the rotation stays unchanged', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openBench(page);
+    // A 30 px drag leaves the supply where a 15-degree turn would cross the bench edge (the rule in supplyPoseValid).
+    const body = await handle(page, 'sup-body');
+    await drag(page, body, { x: body.x - 30, y: body.y });
+    await expect.poll(async () => Number(await benchAttr(page, 'data-supply-x'))).toBeLessThan(-100);
+    const xBefore = await benchAttr(page, 'data-supply-x');
+    await page.getByRole('button', { name: 'Turn supply clockwise' }).click();
+    await page.waitForTimeout(400);
+    expect(await benchAttr(page, 'data-supply-rot')).toBe('0.0');
+    expect(await benchAttr(page, 'data-supply-x')).toBe(xBefore);
+    expectNoBrowserErrors(errors);
+  });
+
   test('move, rotate, set, connect, measure, limit, switch off and disconnect — the meter follows the same circuit', async ({ page }) => {
+    // A long walk with many clicks and renders; each click waits for a software-rendered frame. The default limit is too short.
+    test.setTimeout(240_000);
     const errors = watchErrors(page);
     await openBench(page);
 
-    // 1. Move the supply: drag its body 30 px to the left (the supply's x decreases).
+    // 1. Move the supply: drag its body 12 px to the left (the supply's x decreases, to about -98 mm). A 30 px drag goes
+    // further, to about -108 mm, where a 15-degree turn would put the footprint over the bench edge: the rule refuses the
+    // turn, and that is correct. The walk keeps the supply where it can turn, and a separate check covers the refusal.
     const xBefore = Number(await benchAttr(page, 'data-supply-x'));
     const body = await handle(page, 'sup-body');
-    await drag(page, body, { x: body.x - 30, y: body.y });
+    await drag(page, body, { x: body.x - 12, y: body.y });
     await expect.poll(async () => Number(await benchAttr(page, 'data-supply-x'))).toBeLessThan(xBefore);
 
     // 2. Rotate the supply: one clockwise step of 15 degrees.

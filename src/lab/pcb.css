@@ -93,11 +93,19 @@
 /* 3D bench preview: a fixed, responsive height so the board is readable on desktop and phone. */
 .pcb-bench3d-view {
   width: 100%;
-  height: clamp(280px, 52vh, 460px);
-  min-height: 280px;
+  /* Taller than before so the meter's dial and the supply display are large enough to read at the working camera. */
+  height: clamp(300px, 62vh, 600px);
+  min-height: 300px;
   border-radius: 10px;
   overflow: hidden;
   background: #151a21;
+}
+
+.pcb-bench3d-cameras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
 .pcb-bench3d-view canvas {

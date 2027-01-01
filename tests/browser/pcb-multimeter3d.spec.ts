@@ -57,6 +57,19 @@ async function padPoint(page: Page, elementId: string): Promise<Point> {
   }, elementId);
 }
 
+/**
+ * Moves the camera to the meter's focus view, where the dial is large enough to turn with a pointer. The workbench overview
+ * draws the 6 mm dial about 0.7 px per mm, so a 30-degree turn is only a couple of pixels there. Turning the dial is a
+ * working-view task, so these tests focus the meter first, as a student would.
+ */
+async function focusMeter(page: Page) {
+  await page.getByRole('button', { name: 'Focus meter' }).click();
+  await expect.poll(async () => page.evaluate(() => {
+    const c = document.querySelector('[data-testid="pcb-bench3d"] canvas') as any;
+    return c.eml3dCamera.preset === 'meter' && c.eml3dCamera.tweening === false;
+  }), { timeout: 20000 }).toBe(true);
+}
+
 async function dialPoint(page: Page, degrees: number): Promise<Point> {
   return page.evaluate((deg) => {
     const canvas = document.querySelector('[data-testid="pcb-bench3d"] canvas') as HTMLCanvasElement & { eml3dDialScreen: (d: number) => Point };
@@ -95,6 +108,7 @@ test.describe('3D multimeter: dial', () => {
   test('dragging the dial turns it through the detents, and each detent is the mode the instrument will read', async ({ page }) => {
     const errors = watchErrors(page);
     await openBench(page);
+    await focusMeter(page);
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-meter-mode', 'dcv');
 
     // DC volts sits at the left stop (−135°). Turning to 0° is the centre detent: continuity.
@@ -106,7 +120,8 @@ test.describe('3D multimeter: dial', () => {
     await drag(page, await dialPoint(page, 0), await dialPoint(page, 30));
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-meter-mode', 'continuity');
     // 40° is nearer to 67.5° than to 0°: it snaps to diode.
-    await drag(page, await dialPoint(page, 30), await dialPoint(page, 40));
+    // The dial rests at its 0-degree detent after the last turn, so the grab is at 0 degrees (where the dial is).
+    await drag(page, await dialPoint(page, 0), await dialPoint(page, 40));
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-meter-mode', 'diode');
     await expect(page.getByRole('button', { name: 'Set multimeter to Diode' })).toHaveAttribute('aria-pressed', 'true');
     expectNoBrowserErrors(errors);
@@ -341,12 +356,15 @@ test.describe('3D multimeter: isolation and the end-to-end workflow', () => {
   });
 
   test('the end-to-end workflow: dial to voltage, leads, probes on two points, a changed reading, resistance refused, supported measurement, return to rest', async ({ page }) => {
+    // A long workflow on a software renderer: its camera transitions need more time than the default test limit.
+    test.setTimeout(240_000);
     const errors = watchErrors(page);
     await openBench(page);
     const restX = await meterAttr(page, 'data-meter-x');
 
     // 1–3. The workshop is open, the meter is on the bench, and the dial is turned to DC volts (it starts there).
     await expect(page.getByTestId('meter-display')).toBeVisible();
+    await focusMeter(page);
     await drag(page, await dialPoint(page, -135), await dialPoint(page, -67.5));
     await drag(page, await dialPoint(page, -67.5), await dialPoint(page, -135));
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-meter-mode', 'dcv');
@@ -356,6 +374,12 @@ test.describe('3D multimeter: isolation and the end-to-end workflow', () => {
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-plug-b', 'com');
 
     // 5–7. Red on VCC (TP1:1), black on GND (J1:2): the simulated supply voltage.
+    // The probes are placed from the workbench view: the meter focus view does not show the test points.
+    await page.getByRole('button', { name: 'Workbench view' }).click();
+    await expect.poll(async () => page.evaluate(() => {
+      const c = document.querySelector('[data-testid="pcb-bench3d"] canvas') as any;
+      return c.eml3dCamera.preset === 'workbench' && c.eml3dCamera.tweening === false;
+    }), { timeout: 20000 }).toBe(true);
     await drag(page, await handle(page, 'tip-a'), await padPoint(page, 'TP1:1'));
     await drag(page, await handle(page, 'tip-b'), await padPoint(page, 'J1:2'));
     await expect.poll(() => displayValue(page)).toMatch(/^(4\.9\d|5\.0\d|5)(\.\d+)? V$/);
@@ -367,6 +391,7 @@ test.describe('3D multimeter: isolation and the end-to-end workflow', () => {
     expect(Math.abs(parseFloat(await displayValue(page)) - 2.1304)).toBeLessThan(0.01);
 
     // 10–11. Resistance: the energised board refuses it, and the display says why.
+    await focusMeter(page);
     await drag(page, await dialPoint(page, -135), await dialPoint(page, -67.5));
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-meter-mode', 'resistance');
     await expect(page.getByTestId('meter-display')).toHaveAttribute('data-status', 'refused');
@@ -413,6 +438,7 @@ test.describe('3D multimeter on a phone', () => {
     const display = await page.getByTestId('meter-display').boundingBox();
     expect(display?.width ?? 999).toBeLessThanOrEqual(390);
     await expect(page.getByRole('button', { name: 'Unplug red lead' })).toBeVisible();
+    await focusMeter(page);
     await drag(page, await dialPoint(page, -135), await dialPoint(page, 0));
     await expect(page.getByTestId('pcb-bench3d')).toHaveAttribute('data-meter-mode', 'continuity');
     expectNoBrowserErrors(errors);

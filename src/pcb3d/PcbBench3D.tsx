@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { decorZones, labLayout } from './lab/layout';
+import { projectedBounds, solveFrame } from './lab/camera';
+import { createLabMaterials } from './lab/materials';
+import { buildRoom, cabinetBox } from './lab/room';
+import { buildWorkstation } from './lab/workstation';
+import { createLabLights } from './lab/lighting';
+import { configureRenderer, createLabEnvironment } from './lab/renderer';
 import { PCB_METER_MODES, type PcbMeterMode } from '../pcb/measure';
 import type { MeterOutcome } from '../pcb/meterLeads';
 import { formatMeasurement } from '../pcb/inspect';
@@ -182,19 +189,35 @@ interface SupplyView {
 interface Bench {
   apply(next: View): void;
   nudge(dx: number, dz: number, turn: number): void;
+  focus(id: CameraPreset): void;
+  zoom(factor: number): void;
   dispose(): void;
   canvas: HTMLCanvasElement;
 }
+
+/** Camera: vertical field of view, distance limits in scene units (1 unit = 10 mm), and the transition length. */
+/** The camera views a student can move to. */
+export type CameraPreset = 'workbench' | 'wide' | 'pcb' | 'meter' | 'supply';
+
+const CAMERA_FOV = 38;
+const CAMERA_MIN_DISTANCE = 2;
+const CAMERA_MAX_DISTANCE = 400;
+const CAMERA_TWEEN_MS = 520;
 
 function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => PcbBench3DProps): Bench {
   const scene3 = buildBoardScene(board);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  configureRenderer(renderer);
   host.appendChild(renderer.domElement);
   const canvas = renderer.domElement;
   canvas.style.touchAction = 'none';
   const world = new THREE.Scene();
   world.background = new THREE.Color(0x151a21);
+  // Procedural room reflections and ambient light for the PBR materials (no image file is loaded).
+  const labEnv = createLabEnvironment(renderer);
+  world.environment = labEnv.environment;
+  world.environmentIntensity = 0.42;
   // Everything is in board millimetres and scaled down once, so one scene unit is 10 mm.
   const boardGroup = new THREE.Group();
   boardGroup.scale.setScalar(MM);
@@ -202,22 +225,15 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
   const bench = benchBounds(board);
   const surfaceBench = benchY(board);
 
-  const extentX = bench.maxX - bench.minX;
-  const extentZ = bench.maxZ - bench.minZ;
   const centre = new THREE.Vector3(((bench.minX + bench.maxX) / 2) * MM, 0, ((bench.minZ + bench.maxZ) / 2) * MM);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 500);
-  const distance = Math.max(extentX, extentZ) * MM * 0.78;
-  camera.position.copy(centre).add(new THREE.Vector3(0, distance * 0.9, distance * 0.75));
-  // The camera's offset from the centre of the bench; sizeTo scales it so narrow (phone) canvases still show the board.
-  const baseOffset = camera.position.clone().sub(centre);
-  world.add(new THREE.HemisphereLight(0xffffff, 0x303640, 1.4));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.position.set(centre.x + 10, 30, centre.z - 10);
-  world.add(key);
+  camera.position.copy(centre).add(new THREE.Vector3(0, 30, 25));
 
   const controls = new OrbitControls(camera, canvas);
   controls.target.copy(centre);
   controls.enableDamping = false;
+  controls.minDistance = CAMERA_MIN_DISTANCE;
+  controls.maxDistance = CAMERA_MAX_DISTANCE;
   controls.update();
 
   const disposables: { dispose(): void }[] = [];
@@ -225,14 +241,28 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
   const handles: THREE.Object3D[] = [];
   const pickPoints: Record<string, { x: number; y: number }> = {};
 
-  // Workbench surface: the meter may stand anywhere on it, inside the bench bounds.
-  const benchGeometry = new THREE.PlaneGeometry(extentX, extentZ);
-  benchGeometry.rotateX(-Math.PI / 2);
-  const benchMaterial = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.9 });
-  const benchMesh = new THREE.Mesh(benchGeometry, benchMaterial);
-  benchMesh.position.set((bench.minX + bench.maxX) / 2, surfaceBench - 0.05, (bench.minZ + bench.maxZ) / 2);
-  boardGroup.add(benchMesh);
-  disposables.push(benchGeometry, benchMaterial);
+  // Laboratory: the room shell and the workstation. The ESD mat's top face is at the board's underside (surfaceBench), so
+  // the meter, the supply and the board stand on the same plane as before. Lab objects are not pick targets.
+  const lab = labLayout(bench, surfaceBench);
+  const labMaterials = createLabMaterials();
+  const room = buildRoom(lab, labMaterials);
+  const workstation = buildWorkstation(lab, labMaterials);
+  boardGroup.add(room.group, workstation.group);
+  const labLights = createLabLights(lab, room.ceilingLights, workstation.taskLight);
+  world.add(...labLights.objects);
+  disposables.push({
+    dispose() {
+      for (const group of [room.group, workstation.group]) {
+        group.traverse((object) => {
+          if (object instanceof THREE.Mesh) object.geometry.dispose();
+        });
+      }
+      for (const material of workstation.extraMaterials) material.dispose();
+      labMaterials.dispose();
+      labLights.dispose();
+      labEnv.dispose();
+    },
+  });
 
   // Board substrate: top surface at y = 0, so copper sits at y = 0.
   const plate = new THREE.BoxGeometry(board.width, board.thicknessMm, board.height);
@@ -306,6 +336,9 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
   const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55 });
   const bodyMesh = new THREE.Mesh(bodyGeometry, bodyMaterial);
   bodyMesh.position.set(0, BODY_H / 2, 0);
+  // Instruments cast shadows on the bench (contact darkening under the case).
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
   bodyMesh.userData.handle = 'body';
   meterGroup.add(bodyMesh);
   handles.push(bodyMesh);
@@ -585,48 +618,208 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     render();
   }
 
-  /**
-   * The points the camera must keep in view: the board outline, the supply's footprint and the meter's footprint, each at
-   * floor and top height. Scene units (10 mm each), so they match the camera.
-   */
-  function contentPoints(): THREE.Vector3[] {
-    const points: THREE.Vector3[] = [];
-    const add = (p: Point, heightMm: number) => points.push(new THREE.Vector3(p.x * MM, heightMm * MM, p.z * MM));
-    const rect = boardRect(board);
-    for (const corner of [{ x: rect.minX, z: rect.minZ }, { x: rect.maxX, z: rect.minZ }, { x: rect.maxX, z: rect.maxZ }, { x: rect.minX, z: rect.maxZ }]) {
-      add(corner, surfaceBench);
-      add(corner, surfaceBench + 6);
+  // ---- Camera -------------------------------------------------------------------------------------------------
+  // Each preset frames real scene points (the mat, the instruments, the board, the cable ends, the lamp, the tool board)
+  // with the projection the canvas actually uses, so a phone and a desktop both keep the same objects in view. The solver
+  // is in lab/camera.ts. The bench top's far corners are framed only by the wide view: on a portrait screen the top's
+  // outer edges may run off the canvas, but no instrument, board, cable end or lamp does.
+  const mm = (x: number, y: number, z: number) => new THREE.Vector3(x * MM, y * MM, z * MM);
+  const boardCentre = { x: board.width / 2, z: board.height / 2 };
+  const rectCorners = (rect: { minX: number; maxX: number; minZ: number; maxZ: number }): Point[] => [
+    { x: rect.minX, z: rect.minZ },
+    { x: rect.maxX, z: rect.minZ },
+    { x: rect.maxX, z: rect.maxZ },
+    { x: rect.minX, z: rect.maxZ },
+  ];
+  const tableRect = lab.table;
+
+  /** The points that must stay visible in the workbench view, in board millimetres. */
+  function essentialMm(): Vec3[] {
+    const out: Vec3[] = [];
+    for (const corner of rectCorners(lab.mat)) out.push({ x: corner.x, y: lab.matTopY, z: corner.z });
+    for (const zone of decorZones(lab)) {
+      const top = zone.name === 'tool-board' ? lab.tableTopY + 200 : lab.tableTopY + 80;
+      for (const corner of rectCorners(zone)) out.push({ x: corner.x, y: top, z: corner.z });
+    }
+    out.push({ x: workstation.taskLight.position.x, y: workstation.taskLight.position.y, z: workstation.taskLight.position.z });
+    for (const corner of meterCorners(view.instrument.pose)) {
+      out.push({ x: corner.x, y: surfaceBench, z: corner.z });
+      out.push({ x: corner.x, y: surfaceBench + BODY_H + 4, z: corner.z });
     }
     for (const corner of supplyCorners(view.supply.placement.pose)) {
-      add(corner, surfaceBench);
-      add(corner, surfaceBench + SUPPLY_MM.height);
+      out.push({ x: corner.x, y: surfaceBench, z: corner.z });
+      out.push({ x: corner.x, y: surfaceBench + SUPPLY_MM.height, z: corner.z });
     }
-    for (const corner of meterCorners(view.instrument.pose)) {
-      add(corner, surfaceBench);
-      add(corner, surfaceBench + BODY_H + 4);
+    for (const corner of rectCorners({ minX: 0, maxX: board.width, minZ: 0, maxZ: board.height })) {
+      out.push({ x: corner.x, y: surfaceBench, z: corner.z });
+      out.push({ x: corner.x, y: surfaceBench + 6, z: corner.z });
     }
-    return points;
+    for (const key of ['a', 'b'] as const) {
+      const tip = tipPosition(view, key).position;
+      out.push({ x: tip.x, y: tip.y, z: tip.z });
+      const plug = plugPosition(view.instrument, key);
+      out.push({ x: plug.x, y: plug.y, z: plug.z });
+    }
+    for (const key of ['plus', 'minus'] as const) {
+      const plug = supplyPlugs[key].plug.position;
+      out.push({ x: plug.x, y: plug.y, z: plug.z });
+    }
+    return out;
+  }
+
+  let preset: CameraPreset | null = 'workbench';
+  let tween: { raf: number } | null = null;
+
+  /** Target, view direction (from target towards the camera), and the points the preset must keep in view. */
+  function presetSpec(id: CameraPreset): { target: THREE.Vector3; direction: THREE.Vector3; points: THREE.Vector3[]; margin: number } {
+    const steep = new THREE.Vector3(0, 0.9, 0.75).normalize();
+    const overhead = new THREE.Vector3(0, 1, 0.3).normalize();
+    const low = new THREE.Vector3(0, 0.55, 1).normalize();
+    if (id === 'wide') {
+      const top = [...rectCorners(tableRect).map((c) => mm(c.x, lab.tableTopY, c.z)), ...rectCorners(tableRect).map((c) => mm(c.x, lab.floorY + 2, c.z))];
+      const cabinet = cabinetBox(lab);
+      const cabinetPoints = [...rectCorners(cabinet).map((c) => mm(c.x, cabinet.floorY, c.z)), ...rectCorners(cabinet).map((c) => mm(c.x, cabinet.topY, c.z))];
+      return { target: mm((tableRect.minX + tableRect.maxX) / 2, lab.tableTopY, (tableRect.minZ + tableRect.maxZ) / 2), direction: low, points: [...top, ...cabinetPoints], margin: 0.92 };
+    }
+    if (id === 'pcb') {
+      const points = [...rectCorners({ minX: 0, maxX: board.width, minZ: 0, maxZ: board.height }).flatMap((c) => [mm(c.x, surfaceBench, c.z), mm(c.x, surfaceBench + 6, c.z)])];
+      return { target: mm(boardCentre.x, surfaceBench, boardCentre.z), direction: overhead, points, margin: 0.9 };
+    }
+    if (id === 'meter') {
+      const pose = view.instrument.pose;
+      const points = [...meterCorners(pose).flatMap((c) => [mm(c.x, surfaceBench, c.z), mm(c.x, surfaceBench + BODY_H + 4, c.z)])];
+      for (const key of ['a', 'b'] as const) {
+        const tip = tipPosition(view, key).position;
+        points.push(mm(tip.x, tip.y, tip.z));
+        const plug = plugPosition(view.instrument, key);
+        points.push(mm(plug.x, plug.y, plug.z));
+      }
+      const centre = localToBoard(pose, 0, 0);
+      return { target: mm(centre.x, surfaceBench + BODY_H / 2, centre.z), direction: steep, points, margin: 0.85 };
+    }
+    if (id === 'supply') {
+      const pose = view.supply.placement.pose;
+      const points: THREE.Vector3[] = [];
+      for (const corner of supplyCorners(pose)) {
+        points.push(mm(corner.x, surfaceBench, corner.z), mm(corner.x, surfaceBench + SUPPLY_MM.height, corner.z));
+      }
+      for (const key of ['plus', 'minus'] as const) {
+        const plug = supplyPlugs[key].plug.position;
+        points.push(mm(plug.x, plug.y, plug.z));
+      }
+      return { target: mm(pose.x, surfaceBench + SUPPLY_MM.height / 2, pose.z), direction: steep, points, margin: 0.85 };
+    }
+    // Workbench: the essential objects, centred on the mat.
+    const points = essentialMm().map((v) => mm(v.x, v.y, v.z));
+    return { target: mm((lab.mat.minX + lab.mat.maxX) / 2, surfaceBench, (lab.mat.minZ + lab.mat.maxZ) / 2), direction: steep, points, margin: 0.9 };
+  }
+
+  /** Solves the distance for a preset at the canvas aspect. */
+  function presetFrame(id: CameraPreset) {
+    const spec = presetSpec(id);
+    const solved = solveFrame({
+      target: spec.target,
+      direction: spec.direction,
+      points: spec.points,
+      fovDeg: CAMERA_FOV,
+      aspect: camera.aspect,
+      margin: spec.margin,
+      minDistance: CAMERA_MIN_DISTANCE,
+      maxDistance: CAMERA_MAX_DISTANCE,
+    });
+    return { ...solved, target: spec.target, fits: solved.fits };
+  }
+
+  function cancelTween() {
+    if (tween) cancelAnimationFrame(tween.raf);
+    tween = null;
+  }
+
+  function placeCamera(position: THREE.Vector3, target: THREE.Vector3) {
+    camera.position.copy(position);
+    controls.target.copy(target);
+    controls.update();
+    render();
+  }
+
+  /** Moves to a preset. Animated unless told otherwise (resizes re-frame instantly). */
+  function goPreset(id: CameraPreset, animate: boolean) {
+    preset = id;
+    const frame = presetFrame(id);
+    cancelTween();
+    if (!animate) {
+      placeCamera(frame.position, frame.target);
+      return;
+    }
+    const from = camera.position.clone();
+    const fromTarget = controls.target.clone();
+    const started = performance.now();
+    const state = { raf: 0 };
+    const step = (now: number) => {
+      const t = Math.min(1, (now - started) / CAMERA_TWEEN_MS);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      camera.position.lerpVectors(from, frame.position, eased);
+      controls.target.lerpVectors(fromTarget, frame.target, eased);
+      controls.update();
+      // The last frame clears the transition before it draws, so the camera report says the move has finished.
+      if (t < 1 && tween === state) state.raf = requestAnimationFrame(step);
+      else if (tween === state) tween = null;
+      render();
+    };
+    tween = state;
+    state.raf = requestAnimationFrame(step);
+  }
+
+  /** Zooms towards or away from the target by a factor (below 1 is closer). Leaves the preset. */
+  function dolly(factor: number) {
+    const offset = camera.position.clone().sub(controls.target);
+    const length = Math.min(CAMERA_MAX_DISTANCE, Math.max(CAMERA_MIN_DISTANCE, offset.length() * factor));
+    preset = null;
+    cancelTween();
+    camera.position.copy(controls.target).add(offset.normalize().multiplyScalar(length));
+    controls.update();
+    render();
   }
 
   /**
-   * Frames the content on screen. The camera backs away from the target, in steps, until every content point projects
-   * inside 90% of the half-view, so a narrow (phone) canvas shows the supply, the board and the meter together.
+   * Selecting an instrument by its case (a click, not a drag) frames it. Its controls (dial, probes, leads, knobs, output
+   * switch) act in place and never move the camera, so a click on a control does not start a transition.
    */
-  function fitCamera() {
-    const points = contentPoints();
-    let scale = 1;
-    for (; scale <= 6; scale += 0.05) {
-      camera.position.copy(controls.target).add(baseOffset.clone().multiplyScalar(scale));
-      camera.lookAt(controls.target);
-      camera.updateMatrixWorld();
-      const inside = points.every((point) => {
-        const ndc = point.clone().project(camera);
-        return Math.abs(ndc.x) <= 0.9 && Math.abs(ndc.y) <= 0.9;
-      });
-      if (inside) break;
-    }
-    controls.update();
+  function focusFor(kind: string) {
+    const target: CameraPreset | null = kind === 'body' ? 'meter' : kind === 'sup-body' ? 'supply' : null;
+    if (target && preset !== target) goPreset(target, true);
   }
+
+  // Any user orbit, pan or zoom leaves the preset, so a later resize keeps the student's own view.
+  controls.addEventListener('start', () => {
+    cancelTween();
+    preset = null;
+  });
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-label', '3D electronics workstation. Arrow keys pan, plus and minus zoom, 0 returns to the workbench view.');
+  controls.listenToKeyEvents(canvas);
+  const onCanvasKey = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const keyPreset: Record<string, CameraPreset> = { '0': 'workbench', Home: 'workbench', w: 'wide', p: 'pcb', m: 'meter', s: 'supply' };
+    // The camera keys are handled here and stopped at the canvas, so the app's window shortcuts (M opens the multimeter
+    // page, for example) do not also fire while the student is moving the camera.
+    const id = keyPreset[event.key] ?? keyPreset[event.key.toLowerCase()];
+    if (id) {
+      event.preventDefault();
+      event.stopPropagation();
+      goPreset(id, true);
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      event.stopPropagation();
+      dolly(0.85);
+    } else if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      event.stopPropagation();
+      dolly(1.18);
+    }
+  };
+  canvas.addEventListener('keydown', onCanvasKey);
 
   function sizeTo() {
     const width = Math.max(1, host.clientWidth);
@@ -634,9 +827,11 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    fitCamera();
-    camera.updateProjectionMatrix();
-    render();
+    if (preset) goPreset(preset, false);
+    else {
+      controls.update();
+      render();
+    }
   }
 
   /** Screen position in CSS pixels of a board-millimetre point (x, y up, z = board y). */
@@ -685,6 +880,22 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
       handlePoints[`sup-${key}`] = toScreen(plug.x, plug.y, plug.z);
     }
 
+    // Camera report for the browser tests: the preset in use and the on-screen bounds (CSS px) of every essential point.
+    const essentialScreen = essentialMm().map((v) => toScreen(v.x, v.y, v.z));
+    const canvasRect = canvas.getBoundingClientRect();
+    (canvas as HTMLCanvasElement & { eml3dCamera?: unknown }).eml3dCamera = {
+      preset,
+      tweening: tween !== null,
+      width: canvasRect.width,
+      height: canvasRect.height,
+      distance: camera.position.distanceTo(controls.target) / MM,
+      screen: {
+        minX: Math.min(...essentialScreen.map((p) => p.x)),
+        maxX: Math.max(...essentialScreen.map((p) => p.x)),
+        minY: Math.min(...essentialScreen.map((p) => p.y)),
+        maxY: Math.max(...essentialScreen.map((p) => p.y)),
+      },
+    };
     (canvas as HTMLCanvasElement & { eml3dPickPoints?: unknown; eml3dHandles?: unknown; eml3dDialScreen?: unknown; eml3dRingScreen?: unknown }).eml3dPickPoints = pickPoints;
     (canvas as HTMLCanvasElement & { eml3dHandles?: unknown }).eml3dHandles = handlePoints;
     (canvas as HTMLCanvasElement & { eml3dDialScreen?: unknown }).eml3dDialScreen = (deg: number) => {
@@ -880,6 +1091,7 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
       const finished = drag;
       drag = null;
       controls.enabled = true;
+      if (!finished.moved) focusFor(finished.kind);
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       const instrument = view.instrument;
       if (finished.kind === 'dial') {
@@ -965,7 +1177,15 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     canvas,
     apply,
     nudge,
+    focus(id: CameraPreset) {
+      goPreset(id, true);
+    },
+    zoom(factor: number) {
+      dolly(factor);
+    },
     dispose() {
+      cancelTween();
+      canvas.removeEventListener('keydown', onCanvasKey);
       resizeObserver?.disconnect();
       window.removeEventListener('pointerdown', onWindowDown, { capture: true });
       canvas.removeEventListener('pointermove', onMove);
@@ -1058,8 +1278,19 @@ export function PcbBench3D(props: PcbBench3DProps) {
   };
 
 
+  const camera = (id: CameraPreset) => benchRef.current?.focus(id);
+
   return (
     <div className="pcb-panel pcb-bench3d" aria-label="3D PCB bench">
+      <div className="pcb-bench3d-cameras" role="group" aria-label="Camera views">
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => camera('workbench')}>Workbench view</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => camera('wide')}>Wide lab</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => camera('pcb')}>PCB close-up</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => camera('meter')}>Focus meter</button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => camera('supply')}>Focus supply</button>
+        <button type="button" className="btn btn-ghost btn-small" aria-label="Zoom in" onClick={() => benchRef.current?.zoom(0.8)}>+</button>
+        <button type="button" className="btn btn-ghost btn-small" aria-label="Zoom out" onClick={() => benchRef.current?.zoom(1.25)}>−</button>
+      </div>
       <div
         className="pcb-bench3d-view"
         ref={hostRef}

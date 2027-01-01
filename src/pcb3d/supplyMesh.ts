@@ -67,6 +67,8 @@ export function buildSupplyMesh(disposables: { dispose(): void }[]): SupplyMeshP
   const bodyGeometry = new RoundedBoxGeometry(width, bodyH, depth, 3, 2.5);
   const bodyMaterial = new THREE.MeshStandardMaterial({ color: BODY_COLOUR, roughness: 0.68, metalness: 0.18 });
   const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+  body.castShadow = true;
+  body.receiveShadow = true;
   body.position.set(0, bodyCentreY, 0);
   body.userData.handle = 'sup-body';
   group.add(body);
