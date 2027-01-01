@@ -1,7 +1,8 @@
 import { getComponentDefinition } from '../sim/library';
 import type { Circuit, CircuitComponent, ComponentParams, Probe, Wire } from '../sim/types';
 import { BRIDGE_OHMS, FAULT_KIND_INFO, elementRefLabel, faultStructureError, type ElementRef, type PcbFault } from './faults';
-import { buildConnectivity, type Connectivity, type NetInfo } from './connectivity';
+import { buildConnectivity, netOfElement, type Connectivity, type NetInfo } from './connectivity';
+import { benchLink, BENCH_SUPPLY_MODEL, type BenchLinkResult, type BenchSupplyState } from './benchSupply';
 import { FOOTPRINTS } from './footprints';
 import type { PcbBoard } from './model';
 
@@ -35,9 +36,13 @@ export interface FaultLink {
   label: string;
 }
 
+export const BENCH_SOURCE_ID = 'bench-supply';
+
 export interface PcbCompiled {
-  /** Whether the 5 V supply was included. A passive reading is taken only on an unpowered compile. */
+  /** Whether the board is energised (by the bench supply, or by the J1 header). A passive reading is taken only when false. */
   supplyConnected: boolean;
+  /** The bench supply's link decision, or null when no bench supply was given to the compiler. */
+  bench: BenchLinkResult | null;
   circuit: Circuit;
   connectivity: Connectivity;
   faults: FaultStatus[];
@@ -77,13 +82,27 @@ export interface CompileOptions {
    * as an unpowered board. Defaults to connected, so the bench behaves as before.
    */
   supplyConnected?: boolean;
+  /**
+   * The bench power supply: its settings and the PCB terminals its cables are plugged into. When any cable is plugged
+   * in, the bench owns the board's supply: the J1 header's own source is then left out, so the board never has two
+   * sources. The bench feeds the board only when it is attached (see `benchLink`).
+   */
+  bench?: BenchSupplyState | null;
 }
 
 export function compileBoard(board: PcbBoard, options: CompileOptions = {}): PcbCompiled {
-  const supplyConnected = options.supplyConnected ?? true;
   const faults = board.faults;
   const connectivity = buildConnectivity(board, faults);
   const diagnostics = [...connectivity.diagnostics];
+  const netNameOf = (elementId: string): string | undefined => {
+    const id = netOfElement(connectivity, elementId);
+    return connectivity.nets.find((net) => net.id === id)?.name;
+  };
+  const bench = options.bench ? benchLink(board, options.bench, netNameOf) : null;
+  const benchCablesPlugged = Boolean(options.bench && (options.bench.terminals.plus || options.bench.terminals.minus));
+  const headerSupplyActive = (options.supplyConnected ?? true) && !benchCablesPlugged;
+  const benchAttached = Boolean(bench?.attached);
+  const supplyConnected = benchAttached || headerSupplyActive;
   const statuses: FaultStatus[] = [];
   const statusFor = (fault: PcbFault, active: boolean, reason?: string) => {
     statuses.push({ faultId: fault.id, kind: fault.kind, label: FAULT_KIND_INFO[fault.kind].label, active, reason });
@@ -151,7 +170,7 @@ export function compileBoard(board: PcbBoard, options: CompileOptions = {}): Pcb
 
   for (const component of board.components) {
     if (!component.part || missing.has(component.id)) continue;
-    if (!supplyConnected && component.part.type === 'dc-source') continue;
+    if (!headerSupplyActive && component.part.type === 'dc-source') continue;
     const definition = getComponentDefinition(component.part.type);
     const params: ComponentParams = { ...component.part.params };
     for (const [key, value] of Object.entries(wrongValues.get(component.id) ?? {})) params[key] = value;
@@ -201,6 +220,21 @@ export function compileBoard(board: PcbBoard, options: CompileOptions = {}): Pcb
     });
   }
 
+  if (benchAttached && options.bench) {
+    // The bench source, with one series lead per output terminal. Each lead lands on its net's probe node, which sits on
+    // that net (the same node the meters use), so the bench and the meters see the same copper.
+    const state = options.bench;
+    const plusNetId = netOfElement(connectivity, state.terminals.plus!)!;
+    const minusNetId = netOfElement(connectivity, state.terminals.minus!)!;
+    circuitComponents.push({ id: BENCH_SOURCE_ID, refdes: 'BENCH PSU', type: 'dc-source', x: 0, y: 0, rotation: 0, params: { voltage: state.volts, enabled: true, currentLimit: state.limitAmps } });
+    circuitComponents.push({ id: 'bench-lead-plus', refdes: 'PSU + lead', type: 'resistor', x: 0, y: 0, rotation: 0, params: { resistance: BENCH_SUPPLY_MODEL.leadOhms, tolerance: 0 } });
+    circuitComponents.push({ id: 'bench-lead-minus', refdes: 'PSU − lead', type: 'resistor', x: 0, y: 0, rotation: 0, params: { resistance: BENCH_SUPPLY_MODEL.leadOhms, tolerance: 0 } });
+    wires.push({ id: 'bench-wire-plus', from: { componentId: BENCH_SOURCE_ID, pin: '+' }, to: { componentId: 'bench-lead-plus', pin: '1' } });
+    wires.push({ id: 'bench-wire-minus', from: { componentId: BENCH_SOURCE_ID, pin: '-' }, to: { componentId: 'bench-lead-minus', pin: '1' } });
+    wires.push({ id: 'bench-net-plus', from: { componentId: 'bench-lead-plus', pin: '2' }, to: { componentId: probeComponentId(plusNetId), pin: '1' } });
+    wires.push({ id: 'bench-net-minus', from: { componentId: 'bench-lead-minus', pin: '2' }, to: { componentId: probeComponentId(minusNetId), pin: '1' } });
+  }
+
   const circuit: Circuit = {
     id: `pcb-${board.id}`,
     name: board.name,
@@ -208,5 +242,5 @@ export function compileBoard(board: PcbBoard, options: CompileOptions = {}): Pcb
     components: circuitComponents,
     wires,
   };
-  return { supplyConnected, circuit, connectivity, faults: statuses, links: elementFaults, diagnostics };
+  return { supplyConnected, bench, circuit, connectivity, faults: statuses, links: elementFaults, diagnostics };
 }
