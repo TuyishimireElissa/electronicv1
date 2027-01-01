@@ -3,7 +3,7 @@ import { measureVoltage } from '../sim/measurements';
 import { simulateCircuit } from '../sim/solver';
 import type { SimulationResult } from '../sim/types';
 import { BENCH_SOURCE_ID, compileBoard, type CompileOptions, type PcbCompiled } from './compile';
-import { DEFAULT_BENCH_SUPPLY, isSupplyTerminal, type BenchStatus, type BenchSupplyState, type BenchTerminals } from './benchSupply';
+import { DEFAULT_BENCH_SUPPLY, clampLimit, clampVolts, isSupplyTerminal, type BenchStatus, type BenchSupplyState, type BenchTerminals } from './benchSupply';
 import { sanitizeFaults } from './faults';
 import { createLedCard } from './samples';
 import { isValidPcbBoard, type PcbBoard } from './model';
@@ -51,6 +51,11 @@ export function setPcbBoard(update: PcbUpdate): void {
   const next = typeof update === 'function' ? update(base) : update;
   if (next === base) return;
   current = next;
+  // A cable can only stay on a terminal that the new board still has. Otherwise it is unplugged, so no stale pad is used.
+  const keep = (element: string | null) => (isSupplyTerminal(next, element) ? element : null);
+  if (bench.terminals.plus !== keep(bench.terminals.plus) || bench.terminals.minus !== keep(bench.terminals.minus)) {
+    bench = { ...bench, terminals: { plus: keep(bench.terminals.plus), minus: keep(bench.terminals.minus) } };
+  }
   try { storageOrUndefined()?.setItem(PCB_STORAGE_KEY, JSON.stringify(next)); } catch { /* Storage may be disabled; the board still works in memory. */ }
   refreshPowerSnapshot();
   listeners.forEach((listener) => listener());
@@ -127,6 +132,15 @@ export function setPcbSupplyConnected(connected: boolean): void {
   listeners.forEach((listener) => listener());
 }
 
+/** The J1 header switch itself. It is not the energised state: with bench cables plugged the board is powered by the bench. */
+export function getPcbSupplySwitch(): boolean {
+  return supplyConnected;
+}
+
+export function usePcbSupplySwitch(): boolean {
+  return useSyncExternalStore(subscribe, () => supplyConnected, () => supplyConnected);
+}
+
 export function getPcbBench(): BenchSupplyState {
   return bench;
 }
@@ -139,7 +153,12 @@ function notifyBench(): void {
 
 /** Changes the bench supply's settings. Voltage and limit are clamped to the model's range by the caller. */
 export function setPcbBench(update: Partial<Pick<BenchSupplyState, 'volts' | 'limitAmps' | 'outputOn'>>): void {
-  const next = { ...bench, ...update };
+  const next = {
+    ...bench,
+    ...update,
+    ...(update.volts !== undefined ? { volts: clampVolts(update.volts) } : {}),
+    ...(update.limitAmps !== undefined ? { limitAmps: clampLimit(update.limitAmps) } : {}),
+  };
   if (next.volts === bench.volts && next.limitAmps === bench.limitAmps && next.outputOn === bench.outputOn) return;
   bench = next;
   notifyBench();

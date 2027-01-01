@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { SAMPLE_BOARDS } from '../pcb/samples';
-import { usePcbBoard, usePcbPowerState, usePcbProbes, usePcbSolution, setPcbBoard, setPcbProbe, setPcbSupplyConnected, dischargePcbStorage } from '../pcb/store';
+import { usePcbBoard, usePcbBench, usePcbPowerState, usePcbProbes, usePcbSolution, usePcbSupplySwitch, setPcbBoard, setPcbBench, setPcbBenchTerminal, resetPcbBench, setPcbProbe, setPcbSupplyConnected, dischargePcbStorage } from '../pcb/store';
 import { POWER_STATUS_LABEL, boardHasStorage, powerStatus } from '../pcb/power';
 import { injectFault, clearFaults, nextFaultId, replaceComponent, resolveFault } from '../pcb/repair';
 import { PCB_METER_MODES, type PcbMeterMode, type ReadOptions } from '../pcb/measure';
@@ -19,6 +19,8 @@ import type { CopperLayer, PcbBoard } from '../pcb/model';
 import type { PcbFault } from '../pcb/faults';
 import { PcbBoardView } from './PcbBoardView';
 import { PcbBench3D } from '../pcb3d/PcbBench3D';
+import { BenchSupplyPanel } from '../pcb3d/BenchSupplyPanel';
+import { restSupplyPlacement, supplyDisplay, type SupplyPlacement, type SupplyTerminal } from '../pcb3d/supply';
 import { plugSocket, restInstrument, type InstrumentState } from '../pcb3d/bench';
 import './pcb.css';
 
@@ -37,7 +39,10 @@ const sameBoard = (a: PcbBoard, b: PcbBoard) => JSON.stringify(a) === JSON.strin
 
 export function PcbWorkspace() {
   const board = usePcbBoard();
-  const { compiled, simulation, error } = usePcbSolution();
+  const { compiled, simulation, error, bench: benchReadout } = usePcbSolution();
+  const bench = usePcbBench();
+  /** Physical placement of the bench supply and its free connectors (session state, like the meter's pose). */
+  const [supplyPlacement, setSupplyPlacement] = useState<SupplyPlacement>(() => restSupplyPlacement(board));
   const probes = usePcbProbes();
   const [view3d, setView3d] = useState(false);
   const [activeProbe, setActiveProbe] = useState<'a' | 'b'>('a');
@@ -46,14 +51,20 @@ export function PcbWorkspace() {
   const missionStore = usePcbMissionStore();
   // Bench and mission share one power state. Passive meter modes are allowed only when the board is isolated.
   const power = usePcbPowerState();
+  // The J1 switch's own setting. The energised state (power) also depends on the bench, so the button reads the switch.
+  const switchOn = usePcbSupplySwitch();
   const activeRun = missionStore.activeId ? missionStore.runs[missionStore.activeId] : undefined;
   const activeMission = activeRun ? missionById(activeRun.missionId) : undefined;
   const readOptions: ReadOptions = { supplyConnected: power.supplyConnected, charge: power.charge };
   const hasStorage = boardHasStorage(board);
+  // The bench supply is not available during a mission: the mission uses its own J1 switch and its run stores that state.
+  const supplyLocked = Boolean(activeRun);
+  const benchCablesPlugged = Boolean(bench.terminals.plus || bench.terminals.minus);
+  const supplyShown = supplyDisplay(bench, compiled.bench, benchReadout);
   const status = powerStatus(power, hasStorage);
   /** The supply switch. During a mission it also updates the saved run, so a reload keeps the same supply state. */
   const toggleSupply = () => {
-    const next = !power.supplyConnected;
+    const next = !switchOn;
     if (activeRun) {
       const result = setPcbMissionSupply(next, new Date().toISOString());
       setNotice(result.message);
@@ -62,11 +73,31 @@ export function PcbWorkspace() {
     setPcbSupplyConnected(next);
     setNotice(next ? 'Supply connected to J1. The board is energised.' : 'Supply disconnected from J1. The board is de-energised.');
   };
+  /** Bench supply handlers. Each one sets the store value the 3D controls also set, so both views agree. */
+  const supplySettings = (update: Parameters<typeof setPcbBench>[0]) => {
+    if (supplyLocked) { setNotice('The bench supply is not available during a mission.'); return; }
+    setPcbBench(update);
+  };
+  const supplyCable = (which: SupplyTerminal, element: string | null, quiet = false) => {
+    if (supplyLocked) { setNotice('The bench supply is not available during a mission.'); return { ok: false, message: 'Not available during a mission.' }; }
+    const result = setPcbBenchTerminal(which, element);
+    if (!quiet) setNotice(result.message);
+    return result;
+  };
+  const resetSupply = () => {
+    if (supplyLocked) { setNotice('The bench supply is not available during a mission.'); return; }
+    resetPcbBench();
+    setSupplyPlacement(restSupplyPlacement(board));
+    setNotice('Bench supply reset: output off, cables unplugged, settings back to the start values.');
+  };
   const discharge = () => {
     const result = dischargePcbStorage();
     setNotice(result.message);
   };
   useEffect(() => { hydratePcbMission(); }, []);
+  // A mission start resets the bench supply in the store, so its physical placement goes back to the rest position too.
+  const missionKey = missionStore.activeId;
+  useEffect(() => { setSupplyPlacement(restSupplyPlacement(board)); }, [missionKey]);
   const [viewMode, setViewMode] = useState<ViewMode>('both');
   const [showSilk, setShowSilk] = useState(true);
   const [showZones, setShowZones] = useState(true);
@@ -134,6 +165,8 @@ export function PcbWorkspace() {
     setPcbBoard(next);
     setPcbProbe('a', null);
     setPcbProbe('b', null);
+    resetPcbBench();
+    setSupplyPlacement(restSupplyPlacement(next));
     setSelected(null);
     setNotice(`Loaded ${next.name}.`);
   };
@@ -220,6 +253,14 @@ export function PcbWorkspace() {
           onInstrumentChange={setInstrument}
           reading={reading}
           onResetInstrument={resetInstrument}
+          supply={bench}
+          supplyShown={supplyShown}
+          supplyPlacement={supplyPlacement}
+          supplyLocked={supplyLocked}
+          onSupplySettings={supplySettings}
+          onSupplyCable={supplyCable}
+          onSupplyPlacementChange={setSupplyPlacement}
+          onResetSupply={resetSupply}
         /> : <PcbBoardView
           board={board}
           compiled={compiled}
@@ -234,6 +275,19 @@ export function PcbWorkspace() {
           tracePath={trace?.copperPath ?? []}
           onSelect={select}
         />}
+
+        <BenchSupplyPanel
+          board={board}
+          supply={bench}
+          shown={supplyShown}
+          placement={supplyPlacement}
+          meterPose={instrument.pose}
+          locked={supplyLocked}
+          onSettings={supplySettings}
+          onCable={supplyCable}
+          onPlacement={setSupplyPlacement}
+          onReset={resetSupply}
+        />
 
         <div className="pcb-panel pcb-instruments" aria-label="Instrument status for this board">
           <h3>Instruments on this board</h3>
@@ -279,9 +333,10 @@ export function PcbWorkspace() {
             <small>{status === 'energised' ? 'Passive modes (resistance, continuity, diode) are refused.' : status === 'isolated-charged' ? 'Charge is stored in the capacitors. Passive modes are refused until it is discharged.' : 'Passive modes are allowed on this isolated board.'}</small>
           </div>
           <div className="pcb-probe-row">
-            <Button size="small" variant={power.supplyConnected ? 'ghost' : 'primary'} onClick={toggleSupply} disabled={activeRun?.status === 'complete'}>
-              {power.supplyConnected ? 'Disconnect supply (J1)' : 'Connect supply (J1)'}
+            <Button size="small" variant={switchOn ? 'ghost' : 'primary'} onClick={toggleSupply} disabled={activeRun?.status === 'complete' || (!activeRun && benchCablesPlugged)}>
+              {!activeRun && benchCablesPlugged ? `J1 switch ${switchOn ? 'on' : 'off'} (bench owns the supply)` : switchOn ? 'Disconnect supply (J1)' : 'Connect supply (J1)'}
             </Button>
+            {!activeRun && benchCablesPlugged && <small className="pcb-note">The bench supply has cables on the board, so it owns the board's supply. Unplug both bench cables to use the J1 switch.</small>}
             {hasStorage && <Button size="small" variant="ghost" onClick={discharge} disabled={power.supplyConnected || power.charge === 'discharged'}>Discharge stored charge</Button>}
           </div>
         </div>

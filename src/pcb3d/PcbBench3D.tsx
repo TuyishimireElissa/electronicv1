@@ -45,9 +45,38 @@ import {
   type Point,
   type Socket,
   type Vec3,
+  boardRect,
+  meterCorners,
 } from './bench';
 import { buildBoardScene, elementAnchor, type BoardScene } from './scene';
 import { MULTIMETER_BODY_MM, MULTIMETER_DIAL, MULTIMETER_TERMINALS } from './multimeter';
+import { BENCH_SUPPLY_MODEL, DEFAULT_BENCH_SUPPLY, clampLimit, clampVolts, type BenchSupplyState } from '../pcb/benchSupply';
+import { buildSupplyMesh, type SupplyMeshParts } from './supplyMesh';
+import {
+  SUPPLY_FRONT_Z,
+  SUPPLY_KNOB_HEIGHT_MM,
+  SUPPLY_SWITCH_IN_MM,
+  SUPPLY_SWITCH_OUT_MM,
+  SUPPLY_PANEL,
+  SUPPLY_MM,
+  dragLimit,
+  dragVolts,
+  freeConnectorPoint,
+  knobAngleFor,
+  parkedConnectorPoint,
+  restSupplyPlacement,
+  slideSupplyPose,
+  supplyCorners,
+  supplyDisplay,
+  supplyCableRoute,
+  supplyTerminalHeight,
+  supplyTerminalPoint,
+  type SupplyDisplay,
+  type SupplyPlacement,
+  type SupplyPose,
+  type SupplyTerminal,
+} from './supply';
+
 
 /**
  * WebGL 2 view of a PCB and a physical multimeter. The meter, its leads and its probes are operated with the mouse,
@@ -69,6 +98,18 @@ export interface PcbBench3DProps {
   onPick: (elementId: string) => void;
   /** A probe tip was dropped: sets that probe's contact (null when it is in the air). */
   onProbeContact: (which: LeadKey, elementId: string | null) => void;
+  /** Bench supply: its settings and its display contents (both from the store and the solver readout). */
+  supply: BenchSupplyState;
+  supplyShown: SupplyDisplay;
+  /** Physical placement of the supply and its free connectors (session state, like the meter's pose). */
+  supplyPlacement: SupplyPlacement;
+  /** True during a mission, when the bench supply is not available (the mission uses its own J1 switch). */
+  supplyLocked: boolean;
+  onSupplySettings: (update: Partial<Pick<BenchSupplyState, 'volts' | 'limitAmps' | 'outputOn'>>) => void;
+  /** Plugs a cable into a supply terminal (an element id) or unplugs it (null). Returns the store's result for the notice. */
+  onSupplyCable: (which: SupplyTerminal, elementId: string | null, quiet?: boolean) => { ok: boolean; message: string };
+  onSupplyPlacementChange: (placement: SupplyPlacement) => void;
+  onResetSupply: () => void;
   onActiveProbeChange: (which: LeadKey) => void;
   meterMode: PcbMeterMode;
   onMeterModeChange: (mode: PcbMeterMode) => void;
@@ -114,6 +155,7 @@ interface View {
   activeProbe: LeadKey;
   mode: PcbMeterMode;
   instrument: InstrumentState;
+  supply: SupplyView;
 }
 
 /** Every drag starts at a screen point; it counts as a drag (not a click) only after moving DRAG_PX pixels. */
@@ -123,7 +165,19 @@ type Drag = { px: { x: number; y: number }; moved: boolean; height: number } & (
   | { kind: 'dial'; startAngle: number; startDial: number; shown: number }
   | { kind: 'tip'; key: LeadKey }
   | { kind: 'plug'; key: LeadKey; base: Record<LeadKey, PlugState> }
+  | { kind: 'sup-body'; offset: Point; pose: SupplyPose }
+  | { kind: 'sup-knob'; which: 'volts' | 'limit'; startValue: number }
+  | { kind: 'sup-out' }
+  | { kind: 'sup-cable'; key: SupplyTerminal }
 );
+
+/** What the bench shows of the supply: the store's settings, the display contents and the physical placement. */
+interface SupplyView {
+  state: BenchSupplyState;
+  shown: SupplyDisplay;
+  placement: SupplyPlacement;
+  locked: boolean;
+}
 
 interface Bench {
   apply(next: View): void;
@@ -344,11 +398,35 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
   }
   disposables.push(...Object.values(leadMaterial));
 
+  // ---- Bench power supply -----------------------------------------------------------------------------------
+  // A physical object with its own placement. Its settings and terminals are in the store; this code only shows them.
+  const supplyParts: SupplyMeshParts = buildSupplyMesh(disposables);
+  boardGroup.add(supplyParts.group);
+  handles.push(supplyParts.handles.body, supplyParts.handles.volts, supplyParts.handles.limit, supplyParts.handles.out, supplyParts.handles.display);
+  const supplyPlugGeometry = new THREE.CylinderGeometry(1.3, 1.3, 5, 14);
+  const supplyCableMaterial = { plus: new THREE.MeshStandardMaterial({ color: LEAD_COLOUR.a, roughness: 0.6 }), minus: new THREE.MeshStandardMaterial({ color: LEAD_COLOUR.b, roughness: 0.6 }) };
+  disposables.push(supplyPlugGeometry, supplyCableMaterial.plus, supplyCableMaterial.minus);
+  const supplyPlugs = {} as Record<SupplyTerminal, { plug: THREE.Mesh; ring: THREE.Mesh; tube: THREE.Mesh | null }>;
+  for (const key of ['plus', 'minus'] as const) {
+    const plug = new THREE.Mesh(supplyPlugGeometry, supplyCableMaterial[key]);
+    plug.userData.handle = `sup-${key}`;
+    const ring = new THREE.Mesh(indicatorGeometry, indicatorMaterials.none);
+    boardGroup.add(plug, ring);
+    handles.push(plug);
+    supplyPlugs[key] = { plug, ring, tube: null };
+  }
+
+  /** Live values while a knob is being dragged. Cleared when the drag is released (the store then holds the value). */
+  let supplyPreview: { volts?: number; limit?: number } | null = null;
+  /** Live connector positions while a connector is being dragged: the pad it would touch, or the free point. */
+  const cablePreview: Partial<Record<SupplyTerminal, { contact: string | null; point: Point }>> = {};
+
   let view: View = {
     probes: { a: null, b: null },
     activeProbe: 'a',
     mode: 'dcv',
     instrument: { pose: restPose(board), plugs: { a: { kind: 'socket', socket: 'vOhm' }, b: { kind: 'socket', socket: 'com' } }, tips: { a: null, b: null } },
+    supply: { state: DEFAULT_BENCH_SUPPLY, shown: supplyDisplay(DEFAULT_BENCH_SUPPLY, null, null), placement: restSupplyPlacement(board), locked: false },
   };
   let dialShown: number | null = null;
   let drag: Drag | null = null;
@@ -419,9 +497,84 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     }
   }
 
+  /** Supply-local millimetres to board millimetres (for handle screen points). */
+  function supplyPoint(lx: number, ly: number, lz: number): Vec3 {
+    const pose = view.supply.placement.pose;
+    const point = localToBoard(pose, lx, lz);
+    return { x: point.x, y: surfaceBench + ly, z: point.z };
+  }
+
+  function layoutSupply() {
+    const v = view.supply;
+    const pose = v.placement.pose;
+    const group = supplyParts.group;
+    group.position.set(pose.x, surfaceBench, pose.z);
+    group.rotation.y = (pose.rotationDeg * Math.PI) / 180;
+    const volts = supplyPreview?.volts ?? v.state.volts;
+    const limit = supplyPreview?.limit ?? v.state.limitAmps;
+    supplyParts.setKnobs(knobAngleFor(volts, BENCH_SUPPLY_MODEL.maxVolts), knobAngleFor(limit, BENCH_SUPPLY_MODEL.maxAmps));
+    supplyParts.setDisplay(v.shown, v.state.outputOn);
+    supplyParts.cvLamp.opacity = v.shown.cvLit ? 1 : 0.25;
+    supplyParts.ccLamp.opacity = v.shown.ccLit ? 1 : 0.25;
+    supplyParts.outLamp.opacity = v.state.outputOn ? 1 : 0.25;
+    // The output switch sits further in when the output is on.
+    supplyParts.switchCap.position.z = SUPPLY_FRONT_Z + (v.state.outputOn ? SUPPLY_SWITCH_IN_MM : SUPPLY_SWITCH_OUT_MM);
+    if (host) {
+      host.dataset.supplyX = pose.x.toFixed(2);
+      host.dataset.supplyZ = pose.z.toFixed(2);
+      host.dataset.supplyRot = pose.rotationDeg.toFixed(1);
+      host.dataset.supplyVolts = v.state.volts.toFixed(2);
+      host.dataset.supplyLimit = v.state.limitAmps.toFixed(3);
+      host.dataset.supplyOut = v.state.outputOn ? 'on' : 'off';
+      host.dataset.supplyMode = v.shown.mode;
+      host.dataset.supplyLocked = v.locked ? 'yes' : 'no';
+    }
+    for (const key of ['plus', 'minus'] as const) {
+      const start = supplyTerminalPoint(pose, key);
+      const startY = surfaceBench + supplyTerminalHeight(key);
+      const preview = cablePreview[key];
+      const linked = v.state.terminals[key];
+      const anchor = preview ? (preview.contact ? elementAnchor(scene3, preview.contact) : undefined) : linked ? elementAnchor(scene3, linked) : undefined;
+      let end: Vec3;
+      let touching: boolean;
+      if (preview) {
+        touching = Boolean(anchor);
+        end = anchor
+          ? { x: anchor.x, y: PAD_TOP_MM + PLUG_RADIUS_MM, z: anchor.y }
+          : { x: preview.point.x, y: surfaceY(board, preview.point) + PLUG_RADIUS_MM, z: preview.point.z };
+      } else if (anchor) {
+        touching = true;
+        end = { x: anchor.x, y: PAD_TOP_MM + PLUG_RADIUS_MM, z: anchor.y };
+      } else {
+        touching = false;
+        const free = v.placement.free[key];
+        end = { x: free.x, y: surfaceY(board, free) + PLUG_RADIUS_MM, z: free.z };
+      }
+      const entry = supplyPlugs[key];
+      if (entry.tube) {
+        boardGroup.remove(entry.tube);
+        entry.tube.geometry.dispose();
+      }
+      const route = supplyCableRoute({ x: start.x, y: startY, z: start.z }, end).map((point) => new THREE.Vector3(point.x, point.y, point.z));
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(route), 24, 0.45, 6, false), supplyCableMaterial[key]);
+      boardGroup.add(tube);
+      entry.tube = tube;
+      entry.plug.position.set(end.x, end.y, end.z);
+      entry.ring.position.set(end.x, end.y - PLUG_RADIUS_MM + 0.05, end.z);
+      entry.ring.material = touching ? indicatorMaterials.contact : indicatorMaterials.none;
+      if (host) {
+        const K = key.charAt(0).toUpperCase() + key.slice(1);
+        host.dataset[`supply${K}Plug`] = linked ?? 'free';
+        host.dataset[`supply${K}Start`] = `${start.x.toFixed(2)},${startY.toFixed(2)},${start.z.toFixed(2)}`;
+        host.dataset[`supply${K}End`] = `${end.x.toFixed(2)},${end.y.toFixed(2)},${end.z.toFixed(2)}`;
+      }
+    }
+  }
+
   function layout() {
     layoutMeter();
     layoutLeads();
+    layoutSupply();
     host.dataset.probeA = view.probes.a ?? '';
     host.dataset.probeB = view.probes.b ?? '';
     host.dataset.plugA = plugSocket(view.instrument.plugs.a) ?? 'free';
@@ -432,15 +585,56 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     render();
   }
 
+  /**
+   * The points the camera must keep in view: the board outline, the supply's footprint and the meter's footprint, each at
+   * floor and top height. Scene units (10 mm each), so they match the camera.
+   */
+  function contentPoints(): THREE.Vector3[] {
+    const points: THREE.Vector3[] = [];
+    const add = (p: Point, heightMm: number) => points.push(new THREE.Vector3(p.x * MM, heightMm * MM, p.z * MM));
+    const rect = boardRect(board);
+    for (const corner of [{ x: rect.minX, z: rect.minZ }, { x: rect.maxX, z: rect.minZ }, { x: rect.maxX, z: rect.maxZ }, { x: rect.minX, z: rect.maxZ }]) {
+      add(corner, surfaceBench);
+      add(corner, surfaceBench + 6);
+    }
+    for (const corner of supplyCorners(view.supply.placement.pose)) {
+      add(corner, surfaceBench);
+      add(corner, surfaceBench + SUPPLY_MM.height);
+    }
+    for (const corner of meterCorners(view.instrument.pose)) {
+      add(corner, surfaceBench);
+      add(corner, surfaceBench + BODY_H + 4);
+    }
+    return points;
+  }
+
+  /**
+   * Frames the content on screen. The camera backs away from the target, in steps, until every content point projects
+   * inside 90% of the half-view, so a narrow (phone) canvas shows the supply, the board and the meter together.
+   */
+  function fitCamera() {
+    const points = contentPoints();
+    let scale = 1;
+    for (; scale <= 6; scale += 0.05) {
+      camera.position.copy(controls.target).add(baseOffset.clone().multiplyScalar(scale));
+      camera.lookAt(controls.target);
+      camera.updateMatrixWorld();
+      const inside = points.every((point) => {
+        const ndc = point.clone().project(camera);
+        return Math.abs(ndc.x) <= 0.9 && Math.abs(ndc.y) <= 0.9;
+      });
+      if (inside) break;
+    }
+    controls.update();
+  }
+
   function sizeTo() {
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // A 38° vertical field fits the bench height; on a narrow canvas the bench width needs a wider view, so pull back.
-    const fit = Math.max(1, 1.25 / camera.aspect);
-    camera.position.copy(controls.target).add(baseOffset.clone().multiplyScalar(fit));
-    controls.update();
+    camera.updateProjectionMatrix();
+    fitCamera();
     camera.updateProjectionMatrix();
     render();
   }
@@ -475,6 +669,22 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     }
     const dialCentre = localToBoard(pose, 0, DIAL_LOCAL_Z);
     handlePoints.dial = toScreen(dialCentre.x, surfaceBench + BODY_H + 1, dialCentre.z);
+    // Supply handles: where a learner clicks each control (screen pixels), and where each connector plug is.
+    const supplyHandle = (name: string, lx: number, ly: number, lz: number) => {
+      const point = supplyPoint(lx, ly, lz);
+      handlePoints[name] = toScreen(point.x, point.y, point.z);
+    };
+    supplyHandle('sup-body', 0, SUPPLY_MM.height - 2, 0);
+    const knobTop = SUPPLY_FRONT_Z + SUPPLY_KNOB_HEIGHT_MM;
+    supplyHandle('sup-volts', SUPPLY_PANEL.voltKnob.x, SUPPLY_PANEL.voltKnob.y, knobTop);
+    supplyHandle('sup-limit', SUPPLY_PANEL.limitKnob.x, SUPPLY_PANEL.limitKnob.y, knobTop);
+    supplyHandle('sup-out', SUPPLY_PANEL.outSwitch.x, SUPPLY_PANEL.outSwitch.y, SUPPLY_FRONT_Z + SUPPLY_SWITCH_OUT_MM);
+    supplyHandle('sup-display', SUPPLY_PANEL.display.x, SUPPLY_PANEL.display.y, SUPPLY_FRONT_Z + 1);
+    for (const key of ['plus', 'minus'] as const) {
+      const plug = supplyPlugs[key].plug.position;
+      handlePoints[`sup-${key}`] = toScreen(plug.x, plug.y, plug.z);
+    }
+
     (canvas as HTMLCanvasElement & { eml3dPickPoints?: unknown; eml3dHandles?: unknown; eml3dDialScreen?: unknown; eml3dRingScreen?: unknown }).eml3dPickPoints = pickPoints;
     (canvas as HTMLCanvasElement & { eml3dHandles?: unknown }).eml3dHandles = handlePoints;
     (canvas as HTMLCanvasElement & { eml3dDialScreen?: unknown }).eml3dDialScreen = (deg: number) => {
@@ -531,6 +741,24 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     callbacks().onInstrumentChange(next);
   }
 
+  /**
+   * A connector is dropped. On a pad, the store is asked to connect it; a refused pad (not a supply terminal) leaves it
+   * unplugged and lying where it was dropped. In the air it is unplugged. The refusal message is the one the learner sees.
+   */
+  function dropConnector(key: SupplyTerminal, preview: { contact: string | null; point: Point }) {
+    const cb = callbacks();
+    const pose = view.supply.placement.pose;
+    const free = { ...view.supply.placement.free };
+    if (preview.contact) {
+      const result = cb.onSupplyCable(key, preview.contact);
+      if (result.ok) return;
+    }
+    // Not connected. A refused pad keeps its message, so that unplug is quiet; an air drop says the cable is unplugged.
+    if (view.supply.state.terminals[key] !== null) cb.onSupplyCable(key, null, Boolean(preview.contact));
+    free[key] = freeConnectorPoint(preview.point, board, pose);
+    cb.onSupplyPlacementChange({ ...view.supply.placement, free });
+  }
+
   const onWindowDown = (event: PointerEvent) => {
     if (event.target !== canvas || event.button > 0) return;
     setPointer(event);
@@ -539,11 +767,36 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
       down = { x: event.clientX, y: event.clientY };
       return;
     }
+    const px = { x: event.clientX, y: event.clientY };
+    if (handle.startsWith('sup-')) {
+      // The bench supply. Locked during a mission: its controls do nothing there (the mission uses its own J1 switch).
+      if (view.supply.locked || handle === 'sup-display') return;
+      const supplyPose = view.supply.placement.pose;
+      if (handle === 'sup-body') {
+        const start = benchPoint(surfaceBench + SUPPLY_MM.height);
+        if (!start) return;
+        drag = { px, moved: false, height: surfaceBench + SUPPLY_MM.height, kind: 'sup-body', offset: { x: start.x - supplyPose.x, z: start.z - supplyPose.z }, pose: supplyPose };
+      } else if (handle === 'sup-volts' || handle === 'sup-limit') {
+        const which = handle === 'sup-volts' ? 'volts' : 'limit';
+        const startValue = which === 'volts' ? (supplyPreview?.volts ?? view.supply.state.volts) : (supplyPreview?.limit ?? view.supply.state.limitAmps);
+        drag = { px, moved: false, height: 0, kind: 'sup-knob', which, startValue };
+      } else if (handle === 'sup-out') {
+        drag = { px, moved: false, height: 0, kind: 'sup-out' };
+      } else if (handle === 'sup-plus' || handle === 'sup-minus') {
+        // Measured on the pad surface, where the pads' pick points are, so the drop target is the pad under the pointer (no parallax).
+        drag = { px, moved: false, height: PAD_TOP_MM, kind: 'sup-cable', key: handle.slice(4) as SupplyTerminal };
+      } else {
+        return;
+      }
+      controls.enabled = false;
+      canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     const height = handleHeight(handle);
     const start = benchPoint(height);
     if (!start) return;
     const pose = view.instrument.pose;
-    const px = { x: event.clientX, y: event.clientY };
     if (handle === 'body') {
       drag = { px, moved: false, height, kind: 'body', offset: { x: start.x - pose.x, z: start.z - pose.z } };
     } else if (handle === 'ring') {
@@ -573,15 +826,37 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     setPointer(event);
     if (!drag.moved && Math.hypot(event.clientX - drag.px.x, event.clientY - drag.px.y) <= DRAG_PX) return;
     drag.moved = true;
+    if (drag.kind === 'sup-knob') {
+      const dx = event.clientX - drag.px.x;
+      const dy = event.clientY - drag.px.y;
+      supplyPreview = drag.which === 'volts' ? { volts: dragVolts(drag.startValue, dx, dy, event.shiftKey) } : { limit: dragLimit(drag.startValue, dx, dy, event.shiftKey) };
+      layout();
+      return;
+    }
+    if (drag.kind === 'sup-out') return;
     const point = benchPoint(drag.height);
     if (!point) return;
     const current = view.instrument.pose;
+    if (drag.kind === 'sup-body') {
+      const supplyPose = view.supply.placement.pose;
+      const target = { x: point.x - drag.offset.x, z: point.z - drag.offset.z, rotationDeg: supplyPose.rotationDeg };
+      const next = slideSupplyPose(supplyPose, target, board, current);
+      view.supply = { ...view.supply, placement: { ...view.supply.placement, pose: next } };
+      layout();
+      return;
+    }
+    if (drag.kind === 'sup-cable') {
+      const contact = nearestContact(scene3, point);
+      cablePreview[drag.key] = { contact: contact?.elementId ?? null, point: clampToBench(board, point) };
+      layout();
+      return;
+    }
     if (drag.kind === 'body') {
       const target = { x: point.x - drag.offset.x, z: point.z - drag.offset.z, rotationDeg: current.rotationDeg };
-      view.instrument = { ...view.instrument, pose: slidePose(current, target, board) };
+      view.instrument = { ...view.instrument, pose: slidePose(current, target, board, [supplyCorners(view.supply.placement.pose)]) };
     } else if (drag.kind === 'ring') {
       const rotation = drag.startRot + normalizeDeg(angleAboutPose(current, point) - drag.startAngle);
-      view.instrument = { ...view.instrument, pose: slidePose(current, { ...current, rotationDeg: rotation }, board) };
+      view.instrument = { ...view.instrument, pose: slidePose(current, { ...current, rotationDeg: rotation }, board, [supplyCorners(view.supply.placement.pose)]) };
     } else if (drag.kind === 'dial') {
       const delta = normalizeDeg(dialAngleOf(current, point) - drag.startAngle);
       drag.shown = Math.max(-DIAL_LIMIT_DEG, Math.min(DIAL_LIMIT_DEG, drag.startDial + delta));
@@ -620,6 +895,28 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
           commitInstrument(instrument);
           callbacks().onProbeContact(finished.key, view.probes[finished.key]);
         }
+      } else if (finished.kind === 'sup-out') {
+        if (!finished.moved) callbacks().onSupplySettings({ outputOn: !view.supply.state.outputOn });
+      } else if (finished.kind === 'sup-knob') {
+        if (finished.moved && supplyPreview) {
+          if (finished.which === 'volts' && supplyPreview.volts !== undefined) callbacks().onSupplySettings({ volts: supplyPreview.volts });
+          if (finished.which === 'limit' && supplyPreview.limit !== undefined) callbacks().onSupplySettings({ limitAmps: supplyPreview.limit });
+        }
+        supplyPreview = null;
+      } else if (finished.kind === 'sup-body') {
+        if (finished.moved) {
+          // A connector left lying under the supply is moved clear of it, so it is never hidden.
+          const pose = view.supply.placement.pose;
+          const free = view.supply.placement.free;
+          callbacks().onSupplyPlacementChange({
+            pose,
+            free: { plus: freeConnectorPoint(free.plus, board, pose), minus: freeConnectorPoint(free.minus, board, pose) },
+          });
+        }
+      } else if (finished.kind === 'sup-cable') {
+        const preview = cablePreview[finished.key];
+        delete cablePreview[finished.key];
+        if (finished.moved && preview) dropConnector(finished.key, preview);
       } else if (finished.moved) {
         commitInstrument(instrument);
       }
@@ -652,13 +949,14 @@ function createBench(host: HTMLDivElement, board: PcbBoard, callbacks: () => Pcb
     if (drag) return;
     view = next;
     dialShown = null;
+    supplyPreview = null;
     layout();
   }
 
   function nudge(dx: number, dz: number, turn: number) {
     const current = view.instrument.pose;
     const target = { x: current.x + dx, z: current.z + dz, rotationDeg: current.rotationDeg + turn };
-    const pose = slidePose(current, target, board);
+    const pose = slidePose(current, target, board, [supplyCorners(view.supply.placement.pose)]);
     if (pose.x === current.x && pose.z === current.z && pose.rotationDeg === current.rotationDeg) return;
     commitInstrument({ ...view.instrument, pose });
   }
@@ -693,6 +991,7 @@ function viewOf(props: PcbBench3DProps): View {
     activeProbe: props.activeProbe,
     mode: props.meterMode,
     instrument: props.instrument,
+    supply: { state: props.supply, shown: props.supplyShown, placement: props.supplyPlacement, locked: props.supplyLocked },
   };
 }
 
@@ -723,7 +1022,7 @@ export function PcbBench3D(props: PcbBench3DProps) {
 
   useEffect(() => {
     benchRef.current?.apply(viewOf(propsRef.current));
-  }, [probeA, probeB, activeProbe, meterMode, instrument]);
+  }, [probeA, probeB, activeProbe, meterMode, instrument, props.supply, props.supplyShown, props.supplyPlacement, props.supplyLocked]);
 
   if (!supported) {
     return (
@@ -757,6 +1056,7 @@ export function PcbBench3D(props: PcbBench3DProps) {
     props.onProbeContact(key, null);
     props.onInstrumentChange({ ...instrument, tips: { ...instrument.tips, [key]: null } });
   };
+
 
   return (
     <div className="pcb-panel pcb-bench3d" aria-label="3D PCB bench">

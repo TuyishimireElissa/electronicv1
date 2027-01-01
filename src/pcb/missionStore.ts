@@ -3,7 +3,7 @@ import type { FaultKind } from './faults';
 import type { PcbMeterMode } from './measure';
 import { isValidPcbBoard, type PcbBoard } from './model';
 import { createLedCard } from './samples';
-import { getPcbBoard, setPcbBoard, setPcbProbe, setPcbSupplyConnected, solvePcbBoard } from './store';
+import { getPcbBoard, resetPcbBench, setPcbBoard, setPcbProbe, setPcbSupplyConnected, solvePcbBoard } from './store';
 import { netLookup, LEARNING_MODES, MISSIONS, STAGE_ORDER, acknowledgeRun, applyRepairRun, buildMissionBoard, completeIfVerified, missionById, newRun, noteInspectionRun, recordReadingRun, setSupplyRun, submitDiagnosisRun, type ActionResult, type LearningMode, type MissionDef, type MissionScore, type MissionStage, type PcbMissionRun, type ReadingInput, type MissionReading, type MissionDiagnosis, type MissionRepair, type MissionScoreCategory } from './missions';
 
 /**
@@ -286,6 +286,8 @@ export function startPcbMission(missionId: string, mode: LearningMode, now: stri
     if (existing?.status === 'complete') saveMissionRecovery({ ...store, runs: { [missionId]: existing }, history: {} }, now);
     run = newRun(mission, mode, (existing?.attempt ?? 0) + 1, now, bench);
   }
+  // A mission board is powered only by its own J1 switch. The bench supply is reset, so no bench cable stays on the board.
+  resetPcbBench();
   commit({ ...store, activeId: missionId, runs: { ...store.runs, [missionId]: run } });
   return { ok: true, message: run.attempt > 1 ? `Attempt ${run.attempt} started.` : `Mission started: ${mission.title}.` };
 }
@@ -371,6 +373,7 @@ export function requestPcbMissionHint(now: string): MissionActionResult & { hint
 function restoreBenchFrom(run: PcbMissionRun): void {
   setPcbBoard(isValidPcbBoard(run.bench) ? run.bench : createLedCard());
   setPcbSupplyConnected(true);
+  resetPcbBench();
   setPcbProbe('a', null);
   setPcbProbe('b', null);
 }

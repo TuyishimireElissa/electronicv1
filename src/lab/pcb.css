@@ -120,3 +120,18 @@
   padding: 0;
   list-style: none;
 }
+
+/* Bench power supply panel (src/pcb3d/BenchSupplyPanel.tsx). Its display shows the same values as the 3D front panel. */
+.pcb-supply h3 small { font-size: 0.72rem; font-weight: 400; color: #8fb3a0; }
+.pcb-supply-display { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(120, 220, 170, 0.18); }
+.pcb-supply-display > strong { font-size: 1.3rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: #cfe9d9; }
+.pcb-supply-display[data-tone='warn'] > strong { color: #f2c46b; }
+.pcb-supply-display[data-tone='danger'] > strong { color: #ff8a8a; }
+.pcb-supply-lamps { display: flex; gap: 8px; }
+.pcb-supply-lamps > span { font-size: 0.78rem; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.15); color: #7d9c8c; }
+.pcb-supply-lamps > span[data-lit='yes'] { color: #0d1410; background: #7ee0a8; border-color: #7ee0a8; }
+.pcb-supply-display dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px 12px; margin: 0; }
+.pcb-supply-display dl > div { display: grid; gap: 1px; }
+.pcb-supply-display dt { font-size: 0.74rem; color: #8fb3a0; text-transform: uppercase; letter-spacing: 0.04em; }
+.pcb-supply-display dd { margin: 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; color: #eaf6ef; }
+.pcb-supply .btn-small { min-height: 36px; }

@@ -275,7 +275,7 @@ export const PCB_INSTRUMENTS: InstrumentStatus[] = [
   { id: 'oscilloscope', label: 'Oscilloscope', status: 'unsupported', note: 'The board solver computes a DC operating point only. There is no time-domain waveform for the board yet.' },
   { id: 'lcr', label: 'LCR meter', status: 'unsupported', note: 'The board has no AC or impedance analysis. The LCR meter reads studio and breadboard parts only.' },
   { id: 'thermal', label: 'Thermal camera', status: 'unsupported', note: 'The board has no thermal model for copper or parts. The thermal workspace is separate and is not driven by this board.' },
-  { id: 'psu', label: 'Bench power supply', status: 'unsupported', note: 'The board is powered by its own 5 V source part (J1). The bench supply is not wired to the board in this slice.' },
+  { id: 'psu', label: 'Bench power supply', status: 'routed', note: 'Simulated low-voltage DC source. Its two cables to the board supply the board and its output feeds the solver. Ranges are teaching-model choices, not manufacturer specifications. Without bench cables the board uses its own J1 source.' },
   { id: 'generator', label: 'Function generator', status: 'unsupported', note: 'No AC source on the board. Its signal is not modelled here.' },
   { id: 'logic', label: 'Logic analyser and frequency counter', status: 'unsupported', note: 'No digital timing on the board. These instruments need a time-domain model.' },
 ];

@@ -37,6 +37,11 @@ export const DEFAULT_PLUGS: Record<LeadKey, PlugState> = {
 export const METER_GAP_MM = 6;
 export const KEEP_OUT_MM = 2;
 export const BENCH_MARGIN_MM = 30;
+/**
+ * Room on the left of the board for the bench supply (see supply.ts). 140 mm: the supply's rest centre is about 82 mm left of
+ * the board so that a 15° turn keeps the keep-out; its turned footprint then reaches about 153 mm from the board's edge.
+ */
+export const BENCH_EXTRA_LEFT_MM = 140;
 export const BENCH_EXTRA_RIGHT_MM = 110;
 export const BENCH_EXTRA_FRONT_MM = 70;
 export const DIAL_LOCAL_Z = -3;
@@ -73,7 +78,7 @@ export function boardRect(board: PcbBoard, margin = 0): Bounds {
 /** The bench is the area the meter may occupy: the board plus a margin on every side (larger on the right and front). */
 export function benchBounds(board: PcbBoard): Bounds {
   return {
-    minX: -BENCH_MARGIN_MM,
+    minX: -BENCH_MARGIN_MM - BENCH_EXTRA_LEFT_MM,
     maxX: board.width + BENCH_EXTRA_RIGHT_MM,
     minZ: -BENCH_MARGIN_MM,
     maxZ: board.height + BENCH_EXTRA_FRONT_MM,
@@ -170,19 +175,23 @@ function projectRange(points: Point[], axis: Point): [number, number] {
   return [min, max];
 }
 
-/** True when the meter is entirely on the bench and clear of the board (with the keep-out margin). */
-export function poseIsValid(pose: MeterPose, board: PcbBoard): boolean {
+/**
+ * True when the meter is entirely on the bench and clear of the board (with the keep-out margin) and of any other
+ * instrument footprint in `obstacles` (corner polygons in board millimetres).
+ */
+export function poseIsValid(pose: MeterPose, board: PcbBoard, obstacles: Point[][] = []): boolean {
   const corners = meterCorners(pose);
   const bench = benchBounds(board);
   if (!corners.every((corner) => inside(corner, bench))) return false;
-  return !polygonsOverlap(corners, rectCorners(boardRect(board, KEEP_OUT_MM)));
+  if (polygonsOverlap(corners, rectCorners(boardRect(board, KEEP_OUT_MM)))) return false;
+  return !obstacles.some((polygon) => polygonsOverlap(corners, polygon));
 }
 
 /**
  * Moves the meter towards `target`. If the full move is blocked, the move is tried along each axis separately, so the
  * meter slides along a board edge. If nothing is allowed, the current pose is kept.
  */
-export function slidePose(current: MeterPose, target: MeterPose, board: PcbBoard): MeterPose {
+export function slidePose(current: MeterPose, target: MeterPose, board: PcbBoard, obstacles: Point[][] = []): MeterPose {
   const candidates: MeterPose[] = [
     target,
     { x: target.x, z: current.z, rotationDeg: current.rotationDeg },
@@ -190,7 +199,7 @@ export function slidePose(current: MeterPose, target: MeterPose, board: PcbBoard
     { x: current.x, z: current.z, rotationDeg: target.rotationDeg },
   ];
   for (const candidate of candidates) {
-    if (poseIsValid(candidate, board)) return candidate;
+    if (poseIsValid(candidate, board, obstacles)) return candidate;
   }
   return current;
 }

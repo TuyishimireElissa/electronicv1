@@ -102,7 +102,8 @@ describe('fault candidates and bridges', () => {
 describe('instruments and formatting', () => {
   it('states honestly which instruments read the board, and why the rest do not', () => {
     const routed = PCB_INSTRUMENTS.filter((instrument) => instrument.status === 'routed').map((instrument) => instrument.id);
-    expect(routed).toEqual(['multimeter']);
+    // The bench supply is routed too: its cables feed the board solver (see benchSupply.ts and the supply tests).
+    expect(routed).toEqual(['multimeter', 'psu']);
     for (const instrument of PCB_INSTRUMENTS.filter((item) => item.status === 'unsupported')) expect(instrument.note.length).toBeGreaterThan(20);
   });
 

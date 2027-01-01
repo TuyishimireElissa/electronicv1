@@ -4,6 +4,8 @@ import { SAMPLE_BOARDS } from '../pcb/samples';
 import { buildBoardScene } from './scene';
 import { restInstrument } from './bench';
 import { PcbBench3D, pickTargets, webgl2Available } from './PcbBench3D';
+import { DEFAULT_BENCH_SUPPLY } from '../pcb/benchSupply';
+import { restSupplyPlacement, supplyDisplay } from './supply';
 
 const led = () => SAMPLE_BOARDS.find((item) => item.id === 'led-card')!.create();
 
@@ -37,6 +39,14 @@ describe('PcbBench3D', () => {
         onInstrumentChange={vi.fn()}
         reading={reading}
         onResetInstrument={vi.fn()}
+        supply={DEFAULT_BENCH_SUPPLY}
+        supplyShown={supplyDisplay(DEFAULT_BENCH_SUPPLY, null, null)}
+        supplyPlacement={restSupplyPlacement(board)}
+        supplyLocked={false}
+        onSupplySettings={vi.fn()}
+        onSupplyCable={vi.fn()}
+        onSupplyPlacementChange={vi.fn()}
+        onResetSupply={vi.fn()}
       />,
     );
     expect(screen.getByTestId('pcb-bench3d-unsupported')).toHaveTextContent('3D bench needs WebGL 2');
