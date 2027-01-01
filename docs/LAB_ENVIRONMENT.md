@@ -103,7 +103,7 @@ Browser tests in `tests/browser/lab-screens.spec.ts` check, at 1440 × 900, 1280
 - keyboard presets and the resize re-frame work; and
 - an instrument drags after the camera has moved.
 
-Screenshots are written to `test-results/lab/` (git-ignored) and were reviewed: see the report for the list.
+Screenshots are written to `test-results/lab/` (git-ignored). Reviewed by eye so far: `bench-1440`, `wide-1440`, `focus-supply-1440` and the earlier `diag-390`. Not yet reviewed: `bench-1280`, `bench-768`, `bench-390`, `wide-1280`, `wide-768`, `wide-390`, `focus-meter-1440`, `focus-pcb-1440`.
 
 ## Test hooks
 
@@ -116,7 +116,7 @@ on-screen bounds of the essential points. The hooks do not change the scene and 
 - Software tests run in headless Chromium with SwiftShader. They show behaviour, not GPU performance.
 - The meter dial is 6 mm in radius. At the workbench overview it is small, so dial turns are made from the meter focus
   view. Tests follow that workflow.
-- The room dimensions are design placeholders (see `docs/LAB_ENVIRONMENT_RESEARCH.md`), not measured or standard values.
+- The room dimensions are design placeholders, not measured or standard values. No research document exists yet (`docs/LAB_ENVIRONMENT_RESEARCH.md` is not written); do not cite one.
 - The lighting and colour values are tuned by eye on screenshots. They are not photometric or colorimetric measurements.
 - No object other than the instruments changes the electrical model.
 
